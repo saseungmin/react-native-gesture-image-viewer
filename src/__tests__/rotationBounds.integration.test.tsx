@@ -43,6 +43,63 @@ describe('rotation bounds lifecycle', () => {
     jest.restoreAllMocks();
   });
 
+  it('animates a held overshoot back inside the bounds when already at max zoom', async () => {
+    const viewer = await setup();
+    await act(async () => {
+      viewer.values.scale.set(4);
+      viewer.values.translateX.set(630);
+      viewer.manager.zoomIn();
+    });
+    expect(viewer.read().x).toBeCloseTo(630);
+    await act(async () => jest.advanceTimersByTime(100));
+    const inFlightX = viewer.read().x;
+    expect(inFlightX).toBeGreaterThan(589.5);
+    expect(inFlightX).toBeLessThan(630);
+    await act(async () => jest.advanceTimersByTime(400));
+    expect(viewer.read().x).toBeCloseTo(589.5);
+  });
+
+  it('discards drag distance already blocked by the old edge when rotation opens up the axis', async () => {
+    const viewer = await setup();
+    await act(async () => viewer.values.scale.set(2));
+    const pan = viewer.hook.result.current.zoomGesture
+      .toGestureArray()
+      .find((gesture) => gesture.handlerName === 'PanGestureHandler') as PanGesture;
+    await act(async () => {
+      pan.handlers.onBegin?.({} as never);
+      pan.handlers.onUpdate?.({ translationX: 395, translationY: 0 } as never);
+    });
+    expect(viewer.read().x).toBe(196.5);
+
+    await act(async () => viewer.manager.rotate());
+    await act(async () => jest.advanceTimersByTime(500));
+    expect(viewer.read()).toEqual({ x: 196.5, y: 0, rotation: 90 });
+
+    await act(async () => {
+      pan.handlers.onUpdate?.({ translationX: 396, translationY: 0 } as never);
+    });
+    expect(viewer.read().x).toBeCloseTo(197.5);
+  });
+
+  it('reconciles a same-scale edge return if rotation completes first', async () => {
+    const viewer = await setup();
+    await act(() => {
+      viewer.values.scale.set(4);
+      viewer.values.translateX.set(1100);
+      viewer.rotation.set(90);
+    });
+    await act(() => viewer.manager.rotate());
+    await act(() => jest.advanceTimersByTime(150));
+    await act(() => {
+      viewer.values.translateX.set(1100);
+      viewer.manager.zoomIn();
+    });
+    expect(viewer.read().x).toBeCloseTo(1100);
+    await act(() => jest.advanceTimersByTime(600));
+    expect(viewer.read().rotation).toBe(180);
+    expect(Math.abs(viewer.read().x)).toBeLessThanOrEqual(589.5);
+  });
+
   it('reconciles a panned image when rotation completes without another gesture or listener', async () => {
     const viewer = await setup();
     await act(async () => {
