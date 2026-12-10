@@ -133,6 +133,7 @@ function Example() {
   const [edgeHandoffPreset, setEdgeHandoffPreset] = useState(0);
   const [visible, setVisible] = useState(false);
   const [enableLoop, setEnableLoop] = useState(false);
+  const [resetOnPinchEnd, setResetOnPinchEnd] = useState(false);
   const [showExternalUI, setShowExternalUI] = useState(true);
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [selectedScenarioId, setSelectedScenarioId] = useState<ScenarioId>('default');
@@ -196,6 +197,10 @@ function Example() {
           title={`Loop: ${enableLoop ? 'ON' : 'OFF'}`}
           onPress={() => setEnableLoop(!enableLoop)}
         />
+        <Button
+          title={'Reset on pinch end: ' + (resetOnPinchEnd ? 'ON' : 'OFF')}
+          onPress={() => setResetOnPinchEnd((enabled) => !enabled)}
+        />
         <View style={styles.scenarioGroup}>
           <Text style={styles.scenarioTitle}>Horizontal swipe preset</Text>
           <View style={styles.scenarioOptions}>
@@ -242,6 +247,7 @@ function Example() {
       >
         <View style={{ flex: 1 }}>
           <GestureViewer
+            resetOnPinchEnd={resetOnPinchEnd}
             panInertia={inertiaPresets[inertiaPreset]!.options}
             edgeHandoffPaging={edgeHandoffPresets[edgeHandoffPreset]!.options}
             data={photoUris}

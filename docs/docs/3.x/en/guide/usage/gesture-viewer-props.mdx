@@ -8,6 +8,22 @@ Use `isActive` for work that should run only on the active item, such as video p
 
 Call `setItemDimensions({ width, height })` after rendered content dimensions become available. See the [item dimensions guide](/guide/usage/item-dimensions.html) for examples and call timing.
 
+### `resetOnPinchEnd` (default: `false`)
+
+Returns the image to scale `1` and the center when an active pinch ends or is cancelled. Scale and position animate together; the rotation angle is preserved. Omit the prop or pass `false` to keep the zoom level after a pinch.
+
+```tsx
+<GestureViewer
+  data={images}
+  renderItem={renderImage}
+  resetOnPinchEnd // [!code highlight]
+/>
+```
+
+`enablePinchZoom` must be enabled. Double-tap zoom is controlled separately by `enableDoubleTapZoom`. If you pinch an image previously enlarged by a double tap or the controller, releasing the pinch also returns it to scale `1`.
+
+A new pinch during the return continues from the visible scale and position. A double tap during the return zooms in again.
+
 ### `panInertia` (default: `false`)
 
 Adds momentum when a zoomed pan is released. Pass `true` for defaults, or a configuration object with an explicit `enabled` field:
@@ -501,6 +517,11 @@ export interface GestureViewerProps<ItemT> {
    * @defaultValue true
    */
   enablePinchZoom?: boolean;
+  /**
+   * Returns to scale 1 and the center when an active pinch ends or is cancelled.
+   * @defaultValue false
+   */
+  resetOnPinchEnd?: boolean;
   /**
    * Controls double-tap zoom gestures.
    * @remarks When `false`, double-tap zoom gestures are disabled.

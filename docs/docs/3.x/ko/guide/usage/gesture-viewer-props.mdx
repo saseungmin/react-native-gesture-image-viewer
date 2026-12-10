@@ -8,6 +8,22 @@
 
 `setItemDimensions({ width, height })`는 렌더링된 콘텐츠의 원본 크기를 알 수 있게 된 뒤 호출하세요. 예시와 호출 시점은 [콘텐츠 크기 가이드](/ko/guide/usage/item-dimensions.html)를 참고하세요.
 
+### `resetOnPinchEnd` (기본값: `false`)
+
+활성화된 핀치가 끝나거나 취소되면 이미지를 1배와 중앙 위치로 복귀시킵니다. 배율과 위치가 함께 애니메이션되며 회전 각도는 유지됩니다. 생략하거나 `false`를 전달하면 핀치 후 확대 상태를 유지합니다.
+
+```tsx
+<GestureViewer
+  data={images}
+  renderItem={renderImage}
+  resetOnPinchEnd // [!code highlight]
+/>
+```
+
+`enablePinchZoom`이 켜져 있어야 합니다. 더블탭 확대는 `enableDoubleTapZoom`으로 별도 설정합니다. 더블탭이나 컨트롤러로 이미 확대한 이미지에 핀치하더라도, 핀치가 끝나면 1배로 돌아옵니다.
+
+복귀 중 다시 핀치하면 화면에 보이는 배율과 위치에서 이어갑니다. 복귀 중 더블탭하면 다시 확대합니다.
+
 ### `panInertia` (기본값: `false`)
 
 확대한 이미지를 드래그하고 손을 떼면 관성으로 이동하다 감속합니다. 기본 설정은 `true`, 세부 설정은 `enabled`를 명시한 객체로 전달합니다.
@@ -501,6 +517,11 @@ export interface GestureViewerProps<ItemT> {
    * @defaultValue true
    */
   enablePinchZoom?: boolean;
+  /**
+   * 활성화된 핀치가 끝나거나 취소되면 1배와 중앙 위치로 복귀합니다.
+   * @defaultValue false
+   */
+  resetOnPinchEnd?: boolean;
   /**
    * 더블 탭 줌 제스처를 제어합니다.
    * @remarks `false`이면 더블 탭 줌 제스처가 비활성화됩니다.
