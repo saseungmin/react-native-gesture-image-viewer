@@ -248,6 +248,30 @@ describe('rotation bounds lifecycle', () => {
     expect(viewer.read().rotation).toBe(90);
   });
 
+  it.each([196.5, 120])(
+    'discards clipped pinch movement after rotation (focal x=%s)',
+    async (focalX) => {
+      const viewer = await setup();
+      await act(async () => {
+        viewer.values.scale.set(2);
+        viewer.values.translateX.set(196.5);
+      });
+      const pinch = viewer.hook.result.current.zoomPinchGesture;
+      await act(async () => {
+        pinch.handlers.onStart?.({ focalX, focalY: 426 } as never);
+        pinch.handlers.onUpdate?.({ focalX, focalY: 426, scale: 0.75 } as never);
+      });
+      expect(viewer.read().x).toBeCloseTo(98.25);
+      await act(async () => viewer.manager.rotate());
+      await act(async () => jest.advanceTimersByTime(500));
+      expect(viewer.read()).toEqual({ x: 98.25, y: 0, rotation: 90 });
+      await act(async () => {
+        pinch.handlers.onUpdate?.({ focalX, focalY: 426, scale: 0.75 } as never);
+      });
+      expect(viewer.read().x).toBeCloseTo(98.25);
+    },
+  );
+
   it('keeps an active pinch anchored after rotation corrects its baseline', async () => {
     const viewer = await setup();
     await act(async () => {

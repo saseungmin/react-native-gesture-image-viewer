@@ -671,12 +671,31 @@ export const useGestureViewer = <ItemT>({
         const correctX = Math.abs(correctionX) > 0.000001;
         const correctY = Math.abs(correctionY) > 0.000001;
         if (hasActiveFocal.get()) {
-          // Pinch baselines use coordinates at startScale.
-          const baselineRatio = startScale.get() / currentScale;
-          if (correctX)
-            initialTranslateX.set(initialTranslateX.get() + correctionX * baselineRatio);
-          if (correctY)
-            initialTranslateY.set(initialTranslateY.get() + correctionY * baselineRatio);
+          const initialScale = startScale.get();
+          const pinchTranslation = calculateFocalPointTranslation({
+            currentFocalX: lastFocalX.get(),
+            currentFocalY: lastFocalY.get(),
+            height,
+            initialScale,
+            initialTranslateX: initialTranslateX.get(),
+            initialTranslateY: initialTranslateY.get(),
+            nextScale: currentScale,
+            startFocalX: startFocalX.get(),
+            startFocalY: startFocalY.get(),
+            width,
+          });
+          // Rebase from the focal sample, including movement clipped by the old bounds.
+          const baselineRatio = initialScale / currentScale;
+          initialTranslateX.set(
+            initialTranslateX.get() +
+              ((correctX ? constrained.translateX : currentX) - pinchTranslation.translateX) *
+                baselineRatio,
+          );
+          initialTranslateY.set(
+            initialTranslateY.get() +
+              ((correctY ? constrained.translateY : currentY) - pinchTranslation.translateY) *
+                baselineRatio,
+          );
         } else if (panTranslation !== null) {
           // Discard distance already blocked by the previous bounds.
           initialTranslateX.set((correctX ? constrained.translateX : currentX) - panTranslation.x);
