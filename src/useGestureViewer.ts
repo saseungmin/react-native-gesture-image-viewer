@@ -439,6 +439,7 @@ export const useGestureViewer = <ItemT>({
   const {
     animateToVirtualPage,
     cancelEdgeHandoff,
+    edgeHandoffActive,
     horizontalPagingGesture,
     isPageTransitioningRef,
     pageTransitionLocked,
@@ -1425,14 +1426,25 @@ export const useGestureViewer = <ItemT>({
               });
 
             translateX.set(constrainedTranslateX);
-            translateY.set(constrainedTranslateY);
 
             if (edgeHandoffEnabled && rotation.get() % 360 === 0) {
+              const wasHandingOff = edgeHandoffActive.get();
               updateEdgeHandoff(
                 getEdgeHandoffDistance(newTranslateX - constrainedTranslateX, edgeHandoffThreshold),
                 Math.abs(event.translationX) > Math.abs(event.translationY),
               );
+
+              if (wasHandingOff || edgeHandoffActive.get()) {
+                if (!wasHandingOff) {
+                  cancelAnimation(translateY);
+                }
+                // Ignore Y movement during handoff, including the sample that ends it.
+                initialTranslateY.set(translateY.get() - event.translationY);
+                return;
+              }
             }
+
+            translateY.set(constrainedTranslateY);
           }
         })
         .onEnd((event, success) => {
@@ -1466,6 +1478,7 @@ export const useGestureViewer = <ItemT>({
     [
       tapZoomTarget,
       cancelEdgeHandoff,
+      edgeHandoffActive,
       edgeHandoffEnabled,
       edgeHandoffThreshold,
       releaseEdgeHandoff,
