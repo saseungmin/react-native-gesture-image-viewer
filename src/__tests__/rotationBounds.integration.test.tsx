@@ -247,6 +247,25 @@ describe('rotation bounds lifecycle', () => {
     expect(viewer.values.scale.get()).toBe(1);
   });
 
+  it('reconciles pinch ceiling settlement that outlasts rotation', async () => {
+    const viewer = await setup();
+    await act(async () => viewer.manager.rotate());
+    await act(async () => jest.advanceTimersByTime(150));
+    const pinch = viewer.hook.result.current.zoomGesture
+      .toGestureArray()
+      .find((gesture) => gesture.handlerName === 'PinchGestureHandler') as PinchGesture;
+    await act(async () => {
+      pinch.handlers.onStart?.({ focalX: 196.5, focalY: 0 } as never);
+      pinch.handlers.onUpdate?.({ focalX: 196.5, focalY: 0, scale: 6 } as never);
+      pinch.handlers.onEnd?.({} as never, true);
+      pinch.handlers.onFinalize?.({} as never, true);
+    });
+    await act(async () => jest.advanceTimersByTime(600));
+    expect(viewer.values.scale.get()).toBe(4);
+    expect(viewer.read().rotation).toBe(90);
+    expect(viewer.read().y).toBeLessThanOrEqual(360);
+  });
+
   it('does not apply an old zoom completion to a newly mounted viewer', async () => {
     const old = await setup();
     await act(async () => {

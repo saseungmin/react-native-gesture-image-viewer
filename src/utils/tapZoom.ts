@@ -1,5 +1,5 @@
 import type { SharedValue } from 'react-native-reanimated';
-import { Easing } from 'react-native-reanimated';
+import { cancelAnimation, Easing } from 'react-native-reanimated';
 
 import { animateZoom } from './animateZoom';
 
@@ -57,6 +57,7 @@ export const applyTapZoomAtPoint = ({
   scale,
   translateX,
   translateY,
+  tapZoomTarget,
 }: {
   x: number;
   y: number;
@@ -70,6 +71,7 @@ export const applyTapZoomAtPoint = ({
   scale: SharedValue<number>;
   translateX: SharedValue<number>;
   translateY: SharedValue<number>;
+  tapZoomTarget?: SharedValue<number | null>;
 }) => {
   'worklet';
 
@@ -89,7 +91,12 @@ export const applyTapZoomAtPoint = ({
     easing: Easing.bezier(0.25, 0.1, 0.25, 1),
   };
 
+  cancelAnimation(scale);
+  tapZoomTarget?.set(target.scale);
   animateZoom({
+    onComplete: () => {
+      tapZoomTarget?.set(null);
+    },
     viewportSize,
     width,
     height,
@@ -103,3 +110,26 @@ export const applyTapZoomAtPoint = ({
     config: timingConfig,
   });
 };
+
+/** A new touch can take over an explicitly requested return to fitted scale. */
+export function finishTapZoomOut({
+  tapZoomTarget,
+  scale,
+  translateX,
+  translateY,
+}: {
+  tapZoomTarget: SharedValue<number | null>;
+  scale: SharedValue<number>;
+  translateX: SharedValue<number>;
+  translateY: SharedValue<number>;
+}) {
+  'worklet';
+  if (tapZoomTarget.get() !== 1) {
+    return;
+  }
+  cancelAnimation(scale);
+  tapZoomTarget.set(null);
+  scale.set(1);
+  translateX.set(0);
+  translateY.set(0);
+}

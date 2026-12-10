@@ -16,6 +16,7 @@ export const animateZoom = ({
   translateY,
   target,
   config,
+  onComplete,
 }: {
   width: number;
   height: number;
@@ -28,6 +29,7 @@ export const animateZoom = ({
   translateY: SharedValue<number>;
   target: { scale: number; translateX: number; translateY: number };
   config?: WithTimingConfig;
+  onComplete?: () => void;
 }) => {
   'worklet';
 
@@ -44,6 +46,7 @@ export const animateZoom = ({
   // Register scale last so the final translations are available to its completion callback.
   scale.set(
     withTiming(target.scale, config, (finished) => {
+      onComplete?.();
       if (!finished || scale.get() <= 1) return;
       const currentX = translateX.get();
       const currentY = translateY.get();
