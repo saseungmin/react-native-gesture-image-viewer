@@ -33,3 +33,36 @@ function App() {
 | :------------- | :----------------------------------------- | :------- | :-----------: |
 | `currentIndex` | The index of the currently displayed item. | `number` |      `0`      |
 | `totalCount`   | The total number of items.                 | `number` |      `0`      |
+
+## useGestureViewerPagePosition
+
+`currentIndex` changes once a page transition commits. To move something with the finger during a swipe, such as a page indicator, read `useGestureViewerPagePosition`. It returns a read-only Reanimated shared value with the fractional index of the item in view, updated on the UI thread.
+
+```tsx
+import Animated, { interpolate, useAnimatedStyle } from 'react-native-reanimated';
+import { useGestureViewerPagePosition } from 'react-native-gesture-image-viewer';
+
+function Dot({ index }: { index: number }) {
+  const position = useGestureViewerPagePosition();
+
+  const style = useAnimatedStyle(() => ({
+    opacity: interpolate(Math.abs(position.value - index), [0, 1], [1, 0.4], 'clamp'),
+  }));
+
+  return <Animated.View style={[styles.dot, style]} />;
+}
+```
+
+### Parameters
+
+- `id?: string`
+  - The ID of the `GestureViewer` instance.
+  - Default: `"default"`
+
+### Behavior
+
+- `1.5` means halfway between the second and the third item. The value follows swipes, edge handoff from a zoomed item, and the page animation that follows a release or a controller call.
+- With `enableLoop`, the value wraps into `[0, totalCount)`: between the last and the first item it runs from `totalCount - 1` towards `totalCount`, then restarts at `0`.
+- Without `enableLoop`, the value is not clamped. It can go slightly below `0` or above `totalCount - 1` while the edge resistance gives at the first or last item.
+- The value is `0` while no viewer with this `id` is mounted.
+- The value is derived where it is read, so a viewer whose position nobody reads does no extra work.

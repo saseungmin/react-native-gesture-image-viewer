@@ -19,4 +19,5 @@ export type {
 } from './types';
 export { useGestureViewerController } from './useGestureViewerController';
 export { useGestureViewerEvent } from './useGestureViewerEvent';
+export { useGestureViewerPagePosition } from './useGestureViewerPagePosition';
 export { useGestureViewerState } from './useGestureViewerState';

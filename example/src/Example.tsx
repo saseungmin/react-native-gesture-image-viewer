@@ -11,9 +11,28 @@ import {
   type GestureViewerRenderItemInfo,
   useGestureViewerController,
   useGestureViewerEvent,
+  useGestureViewerPagePosition,
   useGestureViewerState,
 } from 'react-native-gesture-image-viewer';
+import Animated, { interpolate, useAnimatedStyle } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+/** A page indicator dot that follows the finger during a swipe. */
+function PageDot({ index }: { index: number }) {
+  const position = useGestureViewerPagePosition();
+  const style = useAnimatedStyle(() => {
+    // With enableLoop the position wraps, so measure the distance around the loop.
+    const distance = Math.abs(position.value - index);
+    const loopDistance = Math.min(distance, photos.length - distance);
+
+    return {
+      opacity: interpolate(loopDistance, [0, 1], [1, 0.35], 'clamp'),
+      transform: [{ scale: interpolate(loopDistance, [0, 1], [1.4, 1], 'clamp') }],
+    };
+  });
+
+  return <Animated.View style={[styles.pageDot, style]} />;
+}
 
 const photos = [
   {
@@ -383,6 +402,11 @@ function Example() {
                     onPress={goToNext}
                   />
                 </View>
+                <View style={styles.pageDots}>
+                  {photos.map((photo, index) => (
+                    <PageDot key={photo.uri} index={index} />
+                  ))}
+                </View>
                 <Text style={{ textAlign: 'center', color: 'white' }}>
                   {`${currentIndex + 1} / ${totalCount}`}
                 </Text>
@@ -469,6 +493,18 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     color: '#666',
     maxWidth: 320,
+  },
+  pageDots: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    gap: 8,
+    marginBottom: 8,
+  },
+  pageDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: 'white',
   },
   noteText: {
     textAlign: 'center',
