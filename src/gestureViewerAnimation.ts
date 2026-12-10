@@ -16,3 +16,10 @@ export const PAGE_SPRING_CONFIG = {
 export const SWIPE_THRESHOLD_RATIO = 0.25;
 export const SWIPE_VELOCITY_THRESHOLD = 800;
 export const EDGE_RESISTANCE = 0.35;
+
+/**
+ * A pinch released within this much above the fitted scale settles back to fitted.
+ * At that size the item looks fitted, but any scale above 1 counts as zoomed and turns
+ * paging off, so leaving it there would strand the viewer on the current item.
+ */
+export const FITTED_SCALE_SNAP_TOLERANCE = 0.05;

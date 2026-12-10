@@ -14,6 +14,7 @@ import {
 import { scheduleOnRN, scheduleOnUI } from 'react-native-worklets';
 
 import {
+  FITTED_SCALE_SNAP_TOLERANCE,
   PAGE_SPRING_CONFIG,
   SWIPE_THRESHOLD_RATIO,
   SWIPE_VELOCITY_THRESHOLD,
@@ -1305,7 +1306,7 @@ export const useGestureViewer = <ItemT>({
             return;
           }
 
-          if (currentScale < 1) {
+          if (currentScale < 1 + FITTED_SCALE_SNAP_TOLERANCE) {
             scale.set(
               withTiming(1, {
                 duration: 300,
