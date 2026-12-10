@@ -46,6 +46,21 @@ export function resolveHorizontalSwipeDirection(
   return 0;
 }
 
+/** Whether a signed page offset points beyond the available pages. */
+export function isOutsideHorizontalPageRange(
+  pageOffset: number,
+  currentIndex: number,
+  dataLength: number,
+  enableLoop: boolean,
+): boolean {
+  'worklet';
+
+  return (
+    !enableLoop &&
+    ((currentIndex <= 0 && pageOffset < 0) || (currentIndex >= dataLength - 1 && pageOffset > 0))
+  );
+}
+
 export function applyHorizontalEdgeResistance(
   nextPage: number,
   currentIndex: number,
@@ -60,16 +75,9 @@ export function applyHorizontalEdgeResistance(
     return centerVirtualIndex;
   }
 
-  if (enableLoop) {
-    return nextPage;
-  }
-
-  if (currentIndex <= 0 && nextPage < centerVirtualIndex) {
-    return centerVirtualIndex + (nextPage - centerVirtualIndex) * resistance;
-  }
-
-  if (currentIndex >= dataLength - 1 && nextPage > centerVirtualIndex) {
-    return centerVirtualIndex + (nextPage - centerVirtualIndex) * resistance;
+  const pageOffset = nextPage - centerVirtualIndex;
+  if (isOutsideHorizontalPageRange(pageOffset, currentIndex, dataLength, enableLoop)) {
+    return centerVirtualIndex + pageOffset * resistance;
   }
 
   return nextPage;
