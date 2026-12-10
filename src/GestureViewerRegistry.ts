@@ -1,13 +1,19 @@
+import type { ComponentRef } from 'react';
 import type { View } from 'react-native';
 
 import GestureViewerManager from './GestureViewerManager';
 
+export type GestureTriggerNode = ComponentRef<typeof View>;
+
 class GestureViewerRegistry {
   private managers = new Map<string, GestureViewerManager>();
   private subscribers = new Map<string, Set<(manager: GestureViewerManager | null) => void>>();
-  private activeTriggerSubscribers = new Map<string, Set<(node: View | null) => void>>();
-  private activeTriggers = new Map<string, View | null>();
-  private indexedTriggers = new Map<string, Map<number, View | null>>();
+  private activeTriggerSubscribers = new Map<
+    string,
+    Set<(node: GestureTriggerNode | null) => void>
+  >();
+  private activeTriggers = new Map<string, GestureTriggerNode | null>();
+  private indexedTriggers = new Map<string, Map<number, GestureTriggerNode | null>>();
 
   subscribeToManager(id: string, callback: (manager: GestureViewerManager | null) => void) {
     if (!this.subscribers.has(id)) {
@@ -31,7 +37,7 @@ class GestureViewerRegistry {
     };
   }
 
-  subscribeToActiveTrigger(id: string, callback: (node: View | null) => void) {
+  subscribeToActiveTrigger(id: string, callback: (node: GestureTriggerNode | null) => void) {
     if (!this.activeTriggerSubscribers.has(id)) {
       this.activeTriggerSubscribers.set(id, new Set());
     }
@@ -90,7 +96,7 @@ class GestureViewerRegistry {
     }
   }
 
-  notifyActiveTriggerSubscribers(id: string, node: View | null) {
+  notifyActiveTriggerSubscribers(id: string, node: GestureTriggerNode | null) {
     const listeners = this.activeTriggerSubscribers.get(id);
 
     if (listeners) {
@@ -98,12 +104,12 @@ class GestureViewerRegistry {
     }
   }
 
-  setActiveTriggerNode(id: string, node: View | null) {
+  setActiveTriggerNode(id: string, node: GestureTriggerNode | null) {
     this.activeTriggers.set(id, node);
     this.notifyActiveTriggerSubscribers(id, node);
   }
 
-  getActiveTriggerNode(id: string): View | null {
+  getActiveTriggerNode(id: string): GestureTriggerNode | null {
     return this.activeTriggers.get(id) ?? null;
   }
 
@@ -112,7 +118,7 @@ class GestureViewerRegistry {
     this.notifyActiveTriggerSubscribers(id, null);
   }
 
-  setIndexedTriggerNode(id: string, index: number, node: View | null) {
+  setIndexedTriggerNode(id: string, index: number, node: GestureTriggerNode | null) {
     if (!this.indexedTriggers.has(id)) {
       this.indexedTriggers.set(id, new Map());
     }
@@ -120,7 +126,7 @@ class GestureViewerRegistry {
     this.indexedTriggers.get(id)?.set(index, node);
   }
 
-  getIndexedTriggerNode(id: string, index: number): View | null {
+  getIndexedTriggerNode(id: string, index: number): GestureTriggerNode | null {
     return this.indexedTriggers.get(id)?.get(index) ?? null;
   }
 

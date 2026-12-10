@@ -1,9 +1,9 @@
 import { act, cleanup, render, waitFor } from '@testing-library/react-native';
-import { StyleSheet, Text, type View } from 'react-native';
+import { StyleSheet, Text } from 'react-native';
 
 import { GestureViewer } from '../GestureViewer';
 import { PAGE_TRANSITION_CONFIG } from '../gestureViewerAnimation';
-import { registry } from '../GestureViewerRegistry';
+import { type GestureTriggerNode, registry } from '../GestureViewerRegistry';
 import type { GestureViewerController, GestureViewerProps } from '../types';
 import { useGestureViewerController } from '../useGestureViewerController';
 import { useGestureViewerState } from '../useGestureViewerState';
@@ -412,7 +412,7 @@ describe('GestureViewer render-window integration', () => {
     jest.useFakeTimers();
 
     const viewerId = 'autoplay-trigger-opening';
-    const triggerNode = { measure: jest.fn() } as unknown as View;
+    const triggerNode = { measure: jest.fn() } as unknown as GestureTriggerNode;
 
     registry.setActiveTriggerNode(viewerId, triggerNode);
 
@@ -440,7 +440,7 @@ describe('GestureViewer render-window integration', () => {
     jest.useFakeTimers();
 
     const viewerId = 'mounted-trigger-opening';
-    const triggerNode = { measure: jest.fn() } as unknown as View;
+    const triggerNode = { measure: jest.fn() } as unknown as GestureTriggerNode;
 
     const rendered = await render(
       <Harness

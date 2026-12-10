@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef } from 'react';
+import { Platform } from 'react-native';
 import {
   cancelAnimation,
   ReduceMotion,
@@ -187,7 +188,7 @@ export function usePanInertia({
         stopAndConstrain();
       }
     },
-    [stopAndConstrain],
+    Platform.OS === 'web' ? [stopAndConstrain] : undefined,
   );
 
   const stopOnUnmount = useRef(stopAndConstrain);

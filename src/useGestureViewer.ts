@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { type View, useWindowDimensions } from 'react-native';
+import { Platform, useWindowDimensions } from 'react-native';
 import { Gesture, type GestureType } from 'react-native-gesture-handler';
 import {
   Easing,
@@ -20,7 +20,7 @@ import {
 } from './gestureViewerAnimation';
 import type GestureViewerManager from './GestureViewerManager';
 import { normalizeHorizontalSwipeThreshold } from './gestureViewerPaging';
-import { registry } from './GestureViewerRegistry';
+import { type GestureTriggerNode, registry } from './GestureViewerRegistry';
 import { resolveGestureViewerRenderWindow } from './gestureViewerRenderWindow';
 import {
   type ItemDimensionsRegistry,
@@ -130,7 +130,7 @@ export const useGestureViewer = <ItemT>({
   const [shouldStartTriggerAnimation, setShouldStartTriggerAnimation] = useState(false);
   const [currentIndex, setCurrentIndex] = useState(initialCurrentIndex);
   const [centerVirtualIndex, setCenterVirtualIndex] = useState(initialCurrentIndex);
-  const [activeTriggerNode, setActiveTriggerNode] = useState<View | null>(() =>
+  const [activeTriggerNode, setActiveTriggerNode] = useState<GestureTriggerNode | null>(() =>
     registry.getActiveTriggerNode(id),
   );
   const [isTriggerOpening, setIsTriggerOpening] = useState(
@@ -1539,18 +1539,21 @@ export const useGestureViewer = <ItemT>({
     ],
   }));
 
-  const backdropStyle = useAnimatedStyle(() => {
-    const baseOpacity = triggerOpacity.get();
+  const backdropStyle = useAnimatedStyle(
+    () => {
+      const baseOpacity = triggerOpacity.get();
 
-    if (!dismissOptions.fadeBackdrop || scale.get() !== 1) {
-      return { opacity: baseOpacity };
-    }
+      if (!dismissOptions.fadeBackdrop || scale.get() !== 1) {
+        return { opacity: baseOpacity };
+      }
 
-    const dismissDistance = getDismissDistance(translateY.get(), dismissOptions.direction);
-    const dismissOpacity = interpolate(dismissDistance, [0, 200], [1, 0], 'clamp');
+      const dismissDistance = getDismissDistance(translateY.get(), dismissOptions.direction);
+      const dismissOpacity = interpolate(dismissDistance, [0, 200], [1, 0], 'clamp');
 
-    return { opacity: baseOpacity * dismissOpacity };
-  }, [dismissOptions.direction, dismissOptions.fadeBackdrop]);
+      return { opacity: baseOpacity * dismissOpacity };
+    },
+    Platform.OS === 'web' ? [dismissOptions.direction, dismissOptions.fadeBackdrop] : undefined,
+  );
 
   return {
     animatedStyle,
