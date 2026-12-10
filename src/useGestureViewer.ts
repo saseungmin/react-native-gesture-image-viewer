@@ -143,6 +143,7 @@ export const useGestureViewer = <ItemT, LC>({
   const initialTranslateX = useSharedValue(0);
   const panOverflowX = useSharedValue(0);
   const panOverflowY = useSharedValue(0);
+  const activePanTranslation = useSharedValue<{ x: number; y: number } | null>(null);
   const startScale = useSharedValue(1);
 
   const translateY = useSharedValue(0);
@@ -449,18 +450,16 @@ export const useGestureViewer = <ItemT, LC>({
   );
 
   useAnimatedReaction(
-    () => ({ rotation: rotation.get(), scale: scale.get() }),
-    (current, previous) => {
-      const currentRotation = current.rotation;
-      const previousRotation = previous?.rotation ?? null;
+    () => rotation.get(),
+    (currentRotation, previousRotation) => {
       if (currentRotation !== previousRotation) {
         scheduleOnRN(emitRotationChange, currentRotation, previousRotation);
       }
 
       if (
-        previous !== null &&
+        previousRotation !== null &&
         currentRotation !== previousRotation &&
-        current.scale > 1 &&
+        scale.get() > 1 &&
         tapZoomTarget.get() !== 1
       ) {
         panOverflowX.set(0);
@@ -468,25 +467,34 @@ export const useGestureViewer = <ItemT, LC>({
         const currentX = translateX.get();
         const currentY = translateY.get();
         const constrained = constrainTranslation({
-          scale: current.scale,
+          scale: scale.get(),
           translateX: currentX,
           translateY: currentY,
         });
 
         // Keep an active gesture anchored to the corrected position. Pinch baselines
         // live at startScale; pan baselines use the current screen coordinates.
-        const baselineRatio = hasActiveFocal.get() ? startScale.get() / current.scale : 1;
+        const panTranslation = activePanTranslation.get();
+        const baselineRatio = hasActiveFocal.get() ? startScale.get() / scale.get() : 1;
+        if (panTranslation !== null && !hasActiveFocal.get()) {
+          initialTranslateX.set(constrained.translateX - panTranslation.x);
+          initialTranslateY.set(constrained.translateY - panTranslation.y);
+        }
         // Ignore rounding noise so it cannot cancel an otherwise valid timing animation.
         if (Math.abs(constrained.translateX - currentX) > 0.000001) {
-          initialTranslateX.set(
-            initialTranslateX.get() + (constrained.translateX - currentX) * baselineRatio,
-          );
+          if (panTranslation === null || hasActiveFocal.get()) {
+            initialTranslateX.set(
+              initialTranslateX.get() + (constrained.translateX - currentX) * baselineRatio,
+            );
+          }
           translateX.set(constrained.translateX);
         }
         if (Math.abs(constrained.translateY - currentY) > 0.000001) {
-          initialTranslateY.set(
-            initialTranslateY.get() + (constrained.translateY - currentY) * baselineRatio,
-          );
+          if (panTranslation === null || hasActiveFocal.get()) {
+            initialTranslateY.set(
+              initialTranslateY.get() + (constrained.translateY - currentY) * baselineRatio,
+            );
+          }
           translateY.set(constrained.translateY);
         }
       }
@@ -1143,6 +1151,7 @@ export const useGestureViewer = <ItemT, LC>({
         })
         .onBegin(() => {
           stopPanInertia();
+          activePanTranslation.set({ x: 0, y: 0 });
           initialTranslateX.set(translateX.get());
           initialTranslateY.set(translateY.get());
           const bounded = constrainTranslation({
@@ -1157,6 +1166,7 @@ export const useGestureViewer = <ItemT, LC>({
           const currentScale = scale.get();
 
           if (currentScale > 1) {
+            activePanTranslation.set({ x: event.translationX, y: event.translationY });
             const newTranslateX = initialTranslateX.get() + event.translationX;
             const newTranslateY = initialTranslateY.get() + event.translationY;
 
@@ -1180,6 +1190,7 @@ export const useGestureViewer = <ItemT, LC>({
           startPanInertia(event.velocityX, event.velocityY);
         })
         .onFinalize((_event, success) => {
+          activePanTranslation.set(null);
           // A tap zoom owns the translations once it starts; a late pan failure
           // must not replace that animation with an overscroll return.
           if (success || tapZoomTarget.get() !== null || inertiaHadMultipleTouches.get()) {
@@ -1195,6 +1206,7 @@ export const useGestureViewer = <ItemT, LC>({
           }
         }),
     [
+      activePanTranslation,
       tapZoomTarget,
       startPanInertia,
       stopPanInertia,
