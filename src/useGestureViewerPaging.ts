@@ -131,18 +131,16 @@ export function useGestureViewerPaging({
     setPageTransitioning(false);
   }, [setPageTransitioning]);
 
-  const animateToVirtualPage = useCallback(
-    (targetVirtualIndex: number) => {
-      cancelAnimation(visualPage);
-      clearPagingFlags();
-      pagingAnimationActive.set(true);
-      setPageTransitioning(true);
+  const runPageTransition = useCallback(
+    (targetVirtualIndex: number, onComplete: (index: number) => void) => {
+      'worklet';
+
       visualPage.set(
         withTiming(targetVirtualIndex, PAGE_TRANSITION_CONFIG, (finished) => {
           pagingAnimationActive.set(false);
 
           if (finished) {
-            scheduleOnRN(completeAnimatedVirtualPage, targetVirtualIndex);
+            scheduleOnRN(onComplete, targetVirtualIndex);
             return;
           }
 
@@ -150,11 +148,22 @@ export function useGestureViewerPaging({
         }),
       );
     },
+    [cancelAnimatedVirtualPage, pagingAnimationActive, visualPage],
+  );
+
+  const animateToVirtualPage = useCallback(
+    (targetVirtualIndex: number) => {
+      cancelAnimation(visualPage);
+      clearPagingFlags();
+      pagingAnimationActive.set(true);
+      setPageTransitioning(true);
+      runPageTransition(targetVirtualIndex, completeAnimatedVirtualPage);
+    },
     [
-      cancelAnimatedVirtualPage,
       clearPagingFlags,
       completeAnimatedVirtualPage,
       pagingAnimationActive,
+      runPageTransition,
       setPageTransitioning,
       visualPage,
     ],
@@ -318,23 +327,11 @@ export function useGestureViewerPaging({
       pageTransitionLocked.set(true);
       scheduleOnRN(setPageTransitioning, true);
       pagingAnimationActive.set(true);
-      visualPage.set(
-        withTiming(targetVirtualIndex, PAGE_TRANSITION_CONFIG, (finished) => {
-          pagingAnimationActive.set(false);
-
-          if (finished) {
-            scheduleOnRN(completeEdgeHandoffPage, targetVirtualIndex);
-            return;
-          }
-
-          scheduleOnRN(cancelAnimatedVirtualPage);
-        }),
-      );
+      runPageTransition(targetVirtualIndex, completeEdgeHandoffPage);
 
       return 0;
     },
     [
-      cancelAnimatedVirtualPage,
       centerVirtualIndex,
       completeEdgeHandoffPage,
       currentIndex,
@@ -346,9 +343,9 @@ export function useGestureViewerPaging({
       horizontalSwipeVelocityThreshold,
       pageTransitionLocked,
       pagingAnimationActive,
+      runPageTransition,
       setPageTransitioning,
       settleToCenter,
-      visualPage,
       width,
     ],
   );
@@ -469,18 +466,7 @@ export function useGestureViewerPaging({
         const targetVirtualIndex = pagingTarget.targetVirtualIndex;
 
         pagingAnimationActive.set(true);
-        visualPage.set(
-          withTiming(targetVirtualIndex, PAGE_TRANSITION_CONFIG, (finished) => {
-            pagingAnimationActive.set(false);
-
-            if (finished) {
-              scheduleOnRN(completeAnimatedVirtualPage, targetVirtualIndex);
-              return;
-            }
-
-            scheduleOnRN(cancelAnimatedVirtualPage);
-          }),
-        );
+        runPageTransition(targetVirtualIndex, completeAnimatedVirtualPage);
       })
       .onFinalize(() => {
         if (pagingAnimationActive.get()) {
@@ -501,7 +487,6 @@ export function useGestureViewerPaging({
         scheduleOnRN(setPageTransitioning, false);
       });
   }, [
-    cancelAnimatedVirtualPage,
     centerVirtualIndex,
     completeAnimatedVirtualPage,
     currentIndex,
@@ -519,6 +504,7 @@ export function useGestureViewerPaging({
     pagingAnimationActive,
     pagingGestureActive,
     pagingStartPage,
+    runPageTransition,
     setPageTransitioning,
     settleToCenter,
     suppressNativeTap,
