@@ -472,29 +472,39 @@ export const useGestureViewer = <ItemT, LC>({
           translateY: currentY,
         });
 
-        // Keep an active gesture anchored to the corrected position. Pinch baselines
-        // live at startScale; pan baselines use the current screen coordinates.
         const panTranslation = activePanTranslation.get();
-        const baselineRatio = hasActiveFocal.get() ? startScale.get() / scale.get() : 1;
-        if (panTranslation !== null && !hasActiveFocal.get()) {
+        if (hasActiveFocal.get()) {
+          // Rebase from the last accepted sample, including movement clipped by the old bounds.
+          const projected = calculateFocalPointTranslation({
+            currentFocalX: lastFocalX.get(),
+            currentFocalY: lastFocalY.get(),
+            height,
+            initialScale: startScale.get(),
+            initialTranslateX: initialTranslateX.get(),
+            initialTranslateY: initialTranslateY.get(),
+            nextScale: scale.get(),
+            startFocalX: startFocalX.get(),
+            startFocalY: startFocalY.get(),
+            width,
+          });
+          const baselineRatio = startScale.get() / scale.get();
+          initialTranslateX.set(
+            initialTranslateX.get() +
+              (constrained.translateX - projected.translateX) * baselineRatio,
+          );
+          initialTranslateY.set(
+            initialTranslateY.get() +
+              (constrained.translateY - projected.translateY) * baselineRatio,
+          );
+        } else if (panTranslation !== null) {
           initialTranslateX.set(constrained.translateX - panTranslation.x);
           initialTranslateY.set(constrained.translateY - panTranslation.y);
         }
         // Ignore rounding noise so it cannot cancel an otherwise valid timing animation.
         if (Math.abs(constrained.translateX - currentX) > 0.000001) {
-          if (panTranslation === null || hasActiveFocal.get()) {
-            initialTranslateX.set(
-              initialTranslateX.get() + (constrained.translateX - currentX) * baselineRatio,
-            );
-          }
           translateX.set(constrained.translateX);
         }
         if (Math.abs(constrained.translateY - currentY) > 0.000001) {
-          if (panTranslation === null || hasActiveFocal.get()) {
-            initialTranslateY.set(
-              initialTranslateY.get() + (constrained.translateY - currentY) * baselineRatio,
-            );
-          }
           translateY.set(constrained.translateY);
         }
       }
