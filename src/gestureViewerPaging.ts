@@ -9,28 +9,6 @@ export type HorizontalPagingTarget =
       kind: 'settle';
     };
 
-/**
- * Maps the viewer's virtual page to a fractional item index, wrapping across the loop seam.
- * Without a loop the value is not clamped, so it follows the edge resistance past the ends.
- */
-export function getLogicalPagePosition(
-  virtualPage: number,
-  dataLength: number,
-  enableLoop: boolean,
-): number {
-  'worklet';
-
-  if (dataLength <= 0) {
-    return 0;
-  }
-
-  if (!enableLoop) {
-    return virtualPage;
-  }
-
-  return ((virtualPage % dataLength) + dataLength) % dataLength;
-}
-
 export function normalizeHorizontalSwipeThreshold(
   value: number | undefined,
   fallback: number,

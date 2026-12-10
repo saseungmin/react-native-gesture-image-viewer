@@ -4,9 +4,11 @@ import {
   GestureDetector,
   GestureHandlerRootView,
   type GestureType,
-  State,
 } from 'react-native-gesture-handler';
-import { fireGestureHandler } from 'react-native-gesture-handler/jest-utils';
+import {
+  createGestureController,
+  fireGestureHandler,
+} from 'react-native-gesture-handler/jest-utils';
 import type { DerivedValue } from 'react-native-reanimated';
 
 import { PAGE_TRANSITION_CONFIG } from '../gestureViewerAnimation';
@@ -59,7 +61,12 @@ const viewerIds = new Set<string>();
 
 async function renderViewer(
   viewerId: string,
-  options: { enableLoop?: boolean; initialIndex?: number; mountViewer?: boolean } = {},
+  options: {
+    enableLoop?: boolean;
+    initialIndex?: number;
+    mountViewer?: boolean;
+    skipFirstFrame?: boolean;
+  } = {},
 ) {
   registry.createManager(viewerId);
   viewerIds.add(viewerId);
@@ -81,7 +88,10 @@ async function renderViewer(
   );
 
   const rendered = await render(tree(options.mountViewer ?? true));
-  await nextFrame();
+
+  if (!options.skipFirstFrame) {
+    await nextFrame();
+  }
 
   return {
     mountViewer: async () => {
@@ -99,16 +109,31 @@ async function renderViewer(
   };
 }
 
-/** Drags without releasing, so the page stays where the finger left it. */
+/**
+ * Drags and keeps the finger down. `fireGestureHandler` would append the missing END, which
+ * starts the commit transition, so the next frame would already have moved the page past the
+ * finger. A controller leaves the gesture active, so the position is exactly the drag.
+ */
 async function dragTo(gesture: GestureType, translationX: number) {
+  const controller = createGestureController(gesture);
+
   await act(async () => {
-    fireGestureHandler(gesture, [
-      { state: State.BEGAN, translationX: 0, velocityX: 0 },
-      { state: State.ACTIVE, translationX: 0, velocityX: 0 },
-      { state: State.ACTIVE, translationX, velocityX: 0 },
-    ]);
+    controller.begin({ translationX: 0, velocityX: 0 });
+    controller.activate({ translationX: 0, velocityX: 0 });
+    controller.update({ translationX, velocityX: 0 });
   });
   await nextFrame();
+
+  return {
+    release: async () => {
+      await act(async () => {
+        controller.end({ translationX, velocityX: 0 });
+      });
+      await act(async () => {
+        jest.advanceTimersByTime(PAGE_TRANSITION_CONFIG.duration);
+      });
+    },
+  };
 }
 
 /** Derived values update on the next animation frame. */
@@ -146,7 +171,7 @@ describe('useGestureViewerPagePosition', () => {
 
     await dragTo(viewer.gesture, -WIDTH / 2);
 
-    expect(viewer.position).toBeCloseTo(0.5, 1);
+    expect(viewer.position).toBeCloseTo(0.5, 5);
   });
 
   it('settles on the committed item after a swipe', async () => {
@@ -163,16 +188,16 @@ describe('useGestureViewerPagePosition', () => {
       initialIndex: 3,
     });
 
-    await dragTo(forward.gesture, -WIDTH / 2);
-    expect(forward.position).toBeCloseTo(3.5, 1);
+    const drag = await dragTo(forward.gesture, -WIDTH / 2);
+    expect(forward.position).toBeCloseTo(3.5, 5);
 
-    await swipe(forward.gesture, -WIDTH);
+    await drag.release();
     expect(forward.position).toBe(0);
 
     const backward = await renderViewer('position-loop-backward', { enableLoop: true });
 
     await dragTo(backward.gesture, WIDTH / 4);
-    expect(backward.position).toBeCloseTo(3.75, 1);
+    expect(backward.position).toBeCloseTo(3.75, 5);
   });
 
   it('is 0 until the viewer mounts, then starts on the initial item', async () => {
@@ -184,6 +209,19 @@ describe('useGestureViewerPagePosition', () => {
     expect(viewer.position).toBe(0);
 
     await viewer.mountViewer();
+
+    expect(viewer.position).toBe(2);
+  });
+
+  it('reads 0 for the first frame when it mounts in the same render as the viewer', async () => {
+    const viewer = await renderViewer('position-same-render', {
+      initialIndex: 2,
+      skipFirstFrame: true,
+    });
+
+    expect(viewer.position).toBe(0);
+
+    await nextFrame();
 
     expect(viewer.position).toBe(2);
   });

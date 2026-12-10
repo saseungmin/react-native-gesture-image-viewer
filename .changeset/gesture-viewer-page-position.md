@@ -8,6 +8,7 @@ Add `useGestureViewerPagePosition` to follow the viewer's page position continuo
 const position = useGestureViewerPagePosition();
 
 const style = useAnimatedStyle(() => ({
+  // Without enableLoop; with it, measure the distance around the loop.
   opacity: interpolate(Math.abs(position.value - index), [0, 1], [1, 0.4], 'clamp'),
 }));
 ```

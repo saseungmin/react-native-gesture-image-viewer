@@ -2,8 +2,8 @@ import { useCallback, useRef, useSyncExternalStore } from 'react';
 import { type DerivedValue, useDerivedValue } from 'react-native-reanimated';
 
 import type { GestureViewerPagePositionSource } from './GestureViewerManager';
-import { getLogicalPagePosition } from './gestureViewerPaging';
 import { registry } from './GestureViewerRegistry';
+import { getLogicalPagePosition } from './renderWindow';
 
 /**
  * Hook to follow the viewer's page position continuously, on the UI thread.
@@ -21,7 +21,10 @@ import { registry } from './GestureViewerRegistry';
  *   item it runs from `totalCount - 1` towards `totalCount` and then restarts at `0`.
  * - Without `enableLoop` the value is not clamped. It can go slightly below `0` or above
  *   `totalCount - 1` while the edge resistance gives at the first or last item.
- * - It is `0` while no viewer with this `id` is mounted.
+ * - It is `0` while no viewer with this `id` is mounted. A reader that mounts in the same
+ *   render as the viewer, for example inside `renderContainer` or next to the viewer in the
+ *   same modal, reads `0` for its first frame and the viewer's position from the next one.
+ *   With a non-zero `initialIndex`, seed what it draws from `currentIndex` if that frame matters.
  * - The value is derived where it is read, so a viewer whose position nobody reads does no
  *   extra work.
  *
@@ -29,9 +32,14 @@ import { registry } from './GestureViewerRegistry';
  * ```tsx
  * function Dot({ index }: { index: number }) {
  *   const position = useGestureViewerPagePosition();
- *   const style = useAnimatedStyle(() => ({
- *     opacity: interpolate(Math.abs(position.value - index), [0, 1], [1, 0.4], 'clamp'),
- *   }));
+ *   const { totalCount } = useGestureViewerState();
+ *   const style = useAnimatedStyle(() => {
+ *     const distance = Math.abs(position.value - index);
+ *     // With enableLoop the value wraps: in 5 items, 4.9 is 0.1 away from item 0.
+ *     const loopDistance = Math.min(distance, totalCount - distance);
+ *
+ *     return { opacity: interpolate(loopDistance, [0, 1], [1, 0.4], 'clamp') };
+ *   });
  *
  *   return <Animated.View style={[styles.dot, style]} />;
  * }

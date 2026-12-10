@@ -40,14 +40,22 @@ function App() {
 
 ```tsx
 import Animated, { interpolate, useAnimatedStyle } from 'react-native-reanimated';
-import { useGestureViewerPagePosition } from 'react-native-gesture-image-viewer';
+import {
+  useGestureViewerPagePosition,
+  useGestureViewerState,
+} from 'react-native-gesture-image-viewer';
 
 function Dot({ index }: { index: number }) {
   const position = useGestureViewerPagePosition();
+  const { totalCount } = useGestureViewerState();
 
-  const style = useAnimatedStyle(() => ({
-    opacity: interpolate(Math.abs(position.value - index), [0, 1], [1, 0.4], 'clamp'),
-  }));
+  const style = useAnimatedStyle(() => {
+    const distance = Math.abs(position.value - index);
+    // With enableLoop the value wraps: in 5 items, 4.9 is 0.1 away from item 0.
+    const loopDistance = Math.min(distance, totalCount - distance);
+
+    return { opacity: interpolate(loopDistance, [0, 1], [1, 0.4], 'clamp') };
+  });
 
   return <Animated.View style={[styles.dot, style]} />;
 }
@@ -64,5 +72,5 @@ function Dot({ index }: { index: number }) {
 - `1.5` means halfway between the second and the third item. The value follows swipes, edge handoff from a zoomed item, and the page animation that follows a release or a controller call.
 - With `enableLoop`, the value wraps into `[0, totalCount)`: between the last and the first item it runs from `totalCount - 1` towards `totalCount`, then restarts at `0`.
 - Without `enableLoop`, the value is not clamped. It can go slightly below `0` or above `totalCount - 1` while the edge resistance gives at the first or last item.
-- The value is `0` while no viewer with this `id` is mounted.
+- The value is `0` while no viewer with this `id` is mounted. A reader that mounts in the same render as the viewer (inside `renderContainer`, or next to the viewer in the same modal) reads `0` for its first frame and the viewer's position from the next one. With a non-zero `initialIndex`, seed what it draws from `currentIndex` if that frame matters.
 - The value is derived where it is read, so a viewer whose position nobody reads does no extra work.
