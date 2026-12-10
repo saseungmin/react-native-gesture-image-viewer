@@ -1,6 +1,7 @@
 import { act, cleanup, renderHook } from '@testing-library/react-native';
 import * as Reanimated from 'react-native-reanimated';
 
+import { registry } from '../GestureViewerRegistry';
 import { useGestureViewer } from '../useGestureViewer';
 
 jest.mock('react-native-reanimated', () => ({
@@ -10,13 +11,14 @@ jest.mock('react-native-reanimated', () => ({
 
 const data = ['first', 'second'];
 
-async function setup() {
+async function setup(maxZoomScale = 4) {
   const hook = await renderHook(() =>
     useGestureViewer({
       data,
+      id: 'settle',
       width: 393,
       height: 852,
-      maxZoomScale: 4,
+      maxZoomScale,
       getItemDimensions: () => ({ width: 393, height: 852 }),
     }),
   );
@@ -52,6 +54,7 @@ async function setup() {
 
 describe('pinch released just above the fitted scale', () => {
   beforeEach(() => {
+    registry.createManager('settle');
     jest
       .mocked(Reanimated.withTiming)
       .mockReset()
@@ -60,6 +63,7 @@ describe('pinch released just above the fitted scale', () => {
 
   afterEach(async () => {
     await cleanup();
+    registry.deleteManager('settle');
   });
 
   it.each([1.01, 1.03, 1.049])('settles %sx back to fitted and lets the pager swipe', async (s) => {
@@ -87,5 +91,29 @@ describe('pinch released just above the fitted scale', () => {
     await viewer.pinchTo(1.03);
 
     expect(viewer.readTransform().scale).toBeCloseTo(1.03);
+  });
+
+  it('keeps a near-fitted release when maxZoomScale is inside the snap band', async () => {
+    const viewer = await setup(1.03);
+    await viewer.pinchTo(1.02);
+    await viewer.release();
+
+    expect(viewer.readTransform().scale).toBeCloseTo(1.02);
+    expect(viewer.hook.result.current.isZoomed).toBe(true);
+  });
+
+  it('settles a near-fitted release while rotated and keeps the rotation', async () => {
+    const viewer = await setup();
+    await act(async () => {
+      registry.getManager('settle')!.rotate(90);
+    });
+    await viewer.pinchTo(1.03);
+    await viewer.release();
+
+    expect(viewer.readTransform()).toEqual({ scale: 1, x: 0, y: 0 });
+    expect(viewer.hook.result.current.isZoomed).toBe(false);
+    expect(viewer.hook.result.current.isRotated).toBe(true);
+    // Paging stays off while rotated, as it already does for a fitted rotated item.
+    expect(viewer.canSwipe()).toBe(false);
   });
 });

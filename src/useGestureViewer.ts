@@ -1306,7 +1306,13 @@ export const useGestureViewer = <ItemT>({
             return;
           }
 
-          if (currentScale < 1 + FITTED_SCALE_SNAP_TOLERANCE) {
+          // Only when the zoom range is wider than the snap band; otherwise every release
+          // below maxZoomScale would snap back and zoom would be unusable.
+          const snapsToFitted =
+            maxZoomScale > 1 + FITTED_SCALE_SNAP_TOLERANCE &&
+            currentScale < 1 + FITTED_SCALE_SNAP_TOLERANCE;
+
+          if (currentScale < 1 || snapsToFitted) {
             scale.set(
               withTiming(1, {
                 duration: 300,
