@@ -8,6 +8,91 @@ Use `isActive` for work that should run only on the active item, such as video p
 
 Call `setItemDimensions({ width, height })` after rendered content dimensions become available. See the [item dimensions guide](/guide/usage/item-dimensions.html) for examples and call timing.
 
+### `panInertia` (default: `false`)
+
+Adds momentum when a zoomed pan is released. Pass `true` for defaults, or a configuration object with an explicit `enabled` field:
+
+```tsx
+<GestureViewer
+  data={data}
+  renderItem={renderItem}
+  panInertia // [!code highlight]
+/>
+<GestureViewer
+  data={data}
+  renderItem={renderItem}
+  // [!code highlight:7]
+  panInertia={{
+    enabled: true,
+    deceleration: 0.9998,
+    velocityFactor: 1,
+    rubberBandEffect: true,
+    rubberBandFactor: 3,
+  }}
+/>
+```
+
+```ts
+type GestureViewerPanInertiaConfig = {
+  enabled: boolean;
+  deceleration?: number;
+  velocityFactor?: number;
+  rubberBandEffect?: boolean;
+  rubberBandFactor?: number;
+};
+// panInertia?: boolean | GestureViewerPanInertiaConfig
+```
+
+Omitting the prop, passing `false`, or setting `enabled: false` preserves release-without-momentum behavior. An empty object is not valid. `enablePanWhenZoomed` must also be enabled.
+
+Customize only the values you need; omitted fields use these defaults:
+
+| Option             | Default  | Behavior                                                                                                 |
+| ------------------ | -------- | -------------------------------------------------------------------------------------------------------- |
+| `deceleration`     | `0.9997` | Values closer to `1` glide longer.                                                                       |
+| `velocityFactor`   | `0.5`    | Scales travel for the same release velocity.                                                             |
+| `rubberBandEffect` | `true`   | Briefly overshoots the edge, then returns. Set `false` for a hard stop.                                  |
+| `rubberBandFactor` | `1`      | Return strength: higher values pull back more firmly with less overshoot; only used with rubber-banding. |
+
+`deceleration` must be finite and strictly between `0` and `1`. `velocityFactor` and `rubberBandFactor` must be finite and greater than zero. Invalid values fall back to the corresponding defaults. Changes apply to the next release; disabling inertia stops the current animation and removes any remaining overshoot.
+
+Rubber-banding applies to release momentum. Movement settles within the fitted content bounds and does not change pages. Supply `getItemDimensions` or `setItemDimensions` for content-aware bounds; otherwise the viewer dimensions are used. A new touch holds the image at its current position, including any overshoot; releasing it returns it to the bounds. Pinch, zoom, rotation, geometry, navigation, and dismissal also interrupt inertia. The viewer manages release velocity, bounds, and system reduced-motion behavior internally; these are not configurable through `panInertia`.
+
+### `edgeHandoffPaging` (default: `false`)
+
+Lets a zoomed pan continue into paging, as in the iOS Photos app. Once the zoomed item's horizontal edge reaches the viewer's edge, the rest of the same drag moves the page instead of being discarded. Pass `true` for defaults, or a configuration object with an explicit `enabled` field:
+
+```tsx
+<GestureViewer
+  data={data}
+  renderItem={renderItem}
+  edgeHandoffPaging // [!code highlight]
+/>
+<GestureViewer
+  data={data}
+  renderItem={renderItem}
+  edgeHandoffPaging={{ enabled: true, threshold: 40 }} // [!code highlight]
+/>
+```
+
+```ts
+type GestureViewerEdgeHandoffPagingConfig = {
+  enabled: boolean;
+  threshold?: number;
+};
+// edgeHandoffPaging?: boolean | GestureViewerEdgeHandoffPagingConfig
+```
+
+Omitting the prop, passing `false`, or setting `enabled: false` keeps the current behavior: a zoomed pan stops at the edge. `enablePanWhenZoomed` and `horizontalSwipe.enabled` must also be enabled.
+
+| Option      | Default | Behavior                                                                           |
+| ----------- | ------- | ---------------------------------------------------------------------------------- |
+| `threshold` | `0`     | Drag distance in points past the edge before the page starts to follow the finger. |
+
+`threshold` must be finite and non-negative; invalid values fall back to the default.
+
+A handoff starts only on a drag that is more horizontal than vertical, so a vertical pan with some sideways drift keeps panning the item. Dragging back inside the item ends the handoff. On release, the `horizontalSwipe` thresholds decide whether the page turns: the distance threshold is compared with the drag beyond the edge and `threshold`, and the velocity threshold with the release velocity, which counts only when the flick is more horizontal than vertical. A flick back toward the item never turns the page the other way. When the page turns, the outgoing item is reset once it is off screen and the incoming item arrives at its fitted scale; otherwise the page settles back and the item stays zoomed at its edge. The first and last items resist without `enableLoop`. A second finger or a cancelled pan settles the page back. With `panInertia`, a flick back into the item still glides it while the page settles; otherwise the item keeps no horizontal momentum when released past its edge. Handoff is not available while the item is rotated. Supply `getItemDimensions` or `setItemDimensions` so the edge is the content's own; otherwise the viewer dimensions are used.
+
 ### `getItemDimensions`
 
 `getItemDimensions(item, index)` returns natural dimensions when they are already known. See the [item dimensions guide](/guide/usage/item-dimensions.html) for precedence and fallback behavior.
@@ -357,6 +442,57 @@ export interface GestureViewerProps<ItemT> {
    * @defaultValue true
    */
   enablePanWhenZoomed?: boolean;
+  /**
+   * Adds momentum after releasing a zoomed pan.
+   * @remarks Requires `enablePanWhenZoomed`. Pass `true` for defaults or an object with `enabled: true` to customize. Respects content bounds and the system reduced-motion setting.
+   * @defaultValue false
+   */
+  panInertia?:
+    | boolean
+    | {
+        /** Explicitly enables or disables inertia when using a configuration object. */
+        enabled: boolean;
+        /**
+         * Velocity decay rate. Values closer to `1` glide longer.
+         * @remarks Finite values strictly between `0` and `1`; invalid values use the default.
+         * @defaultValue 0.9997
+         */
+        deceleration?: number;
+        /**
+         * Multiplier applied to the release velocity when calculating movement.
+         * @remarks Finite values greater than zero; invalid values use the default.
+         * @defaultValue 0.5
+         */
+        velocityFactor?: number;
+        /**
+         * Allows a brief overshoot at the content bounds before returning to the edge.
+         * @defaultValue true
+         */
+        rubberBandEffect?: boolean;
+        /**
+         * Strength of the return from an overshoot. Ignored when `rubberBandEffect` is false.
+         * @remarks Finite values greater than zero; invalid values use the default.
+         * @defaultValue 1
+         */
+        rubberBandFactor?: number;
+      };
+  /**
+   * Continues a zoomed pan into paging once the item reaches its horizontal edge.
+   * @remarks Requires `enablePanWhenZoomed` and `horizontalSwipe.enabled`. Pass `true` for defaults or an object with `enabled: true` to customize. The `horizontalSwipe` thresholds decide the release; the incoming item arrives at its fitted scale.
+   * @defaultValue false
+   */
+  edgeHandoffPaging?:
+    | boolean
+    | {
+        /** Explicitly enables or disables edge-handoff paging when using a configuration object. */
+        enabled: boolean;
+        /**
+         * Drag distance in points past the edge before the page starts to follow the finger.
+         * @remarks Finite non-negative values; invalid values use the default.
+         * @defaultValue 0
+         */
+        threshold?: number;
+      };
   /**
    * Controls two-finger pinch gestures.
    * @remarks When `false`, two-finger zoom gestures are disabled.

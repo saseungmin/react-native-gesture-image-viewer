@@ -133,6 +133,23 @@ describe('rotation bounds lifecycle', () => {
     expect(viewer.read()).toEqual({ x: 1035.5, y: 360, rotation: 90 });
   });
 
+  it('settles pinch at the latest bounds when its ceiling animation outlasts rotation', async () => {
+    const viewer = await setup();
+    const pinch = viewer.hook.result.current.zoomPinchGesture;
+    await act(() => viewer.manager.rotate());
+    await act(() => jest.advanceTimersByTime(150));
+    await act(() => {
+      pinch.handlers.onStart?.({ focalX: 196.5, focalY: 0 } as never);
+      pinch.handlers.onUpdate?.({ focalX: 196.5, focalY: 0, scale: 6 } as never);
+      pinch.handlers.onEnd?.({} as never, true);
+      pinch.handlers.onFinalize?.({} as never, true);
+    });
+    await act(() => jest.advanceTimersByTime(600));
+    expect(viewer.values.scale.get()).toBe(4);
+    expect(viewer.read().rotation).toBe(90);
+    expect(Math.abs(viewer.read().y)).toBeLessThanOrEqual(360);
+  });
+
   it('uses rotated bounds for native double-tap and late content dimensions', async () => {
     const viewer = await setup();
     await act(async () => viewer.rotation.set(90));

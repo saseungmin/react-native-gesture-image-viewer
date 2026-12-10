@@ -11,7 +11,7 @@ import {
   withSpring,
   withTiming,
 } from 'react-native-reanimated';
-import { scheduleOnRN } from 'react-native-worklets';
+import { scheduleOnRN, scheduleOnUI } from 'react-native-worklets';
 
 import {
   PAGE_SPRING_CONFIG,
@@ -42,11 +42,14 @@ import {
 import type { GestureViewerItemDimensions, GestureViewerProps, TriggerRect } from './types';
 import { useGestureViewerManagerBridge } from './useGestureViewerManagerBridge';
 import { useGestureViewerPaging } from './useGestureViewerPaging';
+import { usePanInertia } from './usePanInertia';
 import { type EmitSingleTap, useWebClickHandler } from './useWebClickHandler';
 import { useWebSingleTapTimer } from './useWebSingleTapTimer';
 import { clampTranslationToBounds, resolveGeometrySyncTranslationMode } from './utils';
+import { animateZoom } from './utils/animateZoom';
 import { getDismissDistance, shouldDismissByDirection } from './utils/dismiss';
-import { applyTapZoomAtPoint } from './utils/tapZoom';
+import { getEdgeHandoffDistance, resolveEdgeHandoffPaging } from './utils/edgeHandoffPaging';
+import { applyTapZoomAtPoint, finishTapZoomOut } from './utils/tapZoom';
 import { calculateFocalPointTranslation, shouldAcceptFocalPoint } from './utils/zoom';
 
 const NATIVE_TAP_MAX_DISTANCE = 10;
@@ -88,6 +91,8 @@ export const useGestureViewer = <ItemT>({
   enablePinchZoom = true,
   horizontalSwipe,
   enablePanWhenZoomed = true,
+  panInertia,
+  edgeHandoffPaging,
   enableLoop = false,
   maxZoomScale = 2,
   pageSpacing = 0,
@@ -162,15 +167,40 @@ export const useGestureViewer = <ItemT>({
 
   const initialTranslateY = useSharedValue(0);
   const initialTranslateX = useSharedValue(0);
+  const panOverflowX = useSharedValue(0);
+  const panOverflowY = useSharedValue(0);
   const startScale = useSharedValue(1);
 
   const translateY = useSharedValue(0);
   const translateX = useSharedValue(0);
   const scale = useSharedValue(1);
+  const tapZoomTarget = useSharedValue<number | null>(null);
   const rotation = useSharedValue(0);
   const viewportSize = useSharedValue({ width, height });
   const contentWidth = useSharedValue(width);
   const contentHeight = useSharedValue(height);
+
+  const edgeHandoff = resolveEdgeHandoffPaging(edgeHandoffPaging);
+  const edgeHandoffEnabled = edgeHandoff.enabled;
+  const edgeHandoffThreshold = edgeHandoff.threshold;
+
+  const { startPanInertia, stopPanInertia } = usePanInertia({
+    panInertia,
+    enablePanWhenZoomed,
+    width,
+    height,
+    contentWidth,
+    contentHeight,
+    scale,
+    rotation,
+    translateX,
+    translateY,
+  });
+
+  const finishPendingZoomOut = useCallback(() => {
+    'worklet';
+    finishTapZoomOut({ tapZoomTarget, scale, translateX, translateY });
+  }, [tapZoomTarget, scale, translateX, translateY]);
 
   const triggerScale = useSharedValue(1);
   const triggerTranslateX = useSharedValue(0);
@@ -333,13 +363,19 @@ export const useGestureViewer = <ItemT>({
       scale: targetScale,
       translateX: targetX,
       translateY: targetY,
+      overflowX,
+      overflowY,
     }: {
       scale: number;
+      overflowX?: number;
+      overflowY?: number;
       translateX: number;
       translateY: number;
     }) => {
       'worklet';
       return clampTranslationToBounds({
+        overflowX,
+        overflowY,
         contentHeight: contentHeight.get(),
         contentWidth: contentWidth.get(),
         rotation: rotation.get(),
@@ -412,10 +448,13 @@ export const useGestureViewer = <ItemT>({
 
   const {
     animateToVirtualPage,
+    cancelEdgeHandoff,
     horizontalPagingGesture,
     isPageTransitioningRef,
     pageTransitionLocked,
+    releaseEdgeHandoff,
     snapToVirtualPage,
+    updateEdgeHandoff,
     visualPage,
   } = useGestureViewerPaging({
     centerVirtualIndex,
@@ -433,6 +472,7 @@ export const useGestureViewer = <ItemT>({
     isTriggerOpening,
     isZoomed,
     pageStride,
+    resetTransformImmediately: resetTransformStateImmediately,
     suppressNativeTap,
     width,
   });
@@ -574,31 +614,38 @@ export const useGestureViewer = <ItemT>({
   );
 
   useAnimatedReaction(
-    () => ({ rotation: rotation.get(), scale: scale.get() }),
-    (current, previous) => {
-      const currentRotation = current.rotation;
-      const previousRotation = previous?.rotation ?? null;
+    () => rotation.get(),
+    (currentRotation, previousRotation) => {
       if (currentRotation !== previousRotation && hasRotationChangeListeners.get()) {
         scheduleOnRN(emitRotationChange, currentRotation, previousRotation);
       }
 
+      const rotationChanged = previousRotation !== null && currentRotation !== previousRotation;
+      if (rotationChanged) {
+        // A held edge and a pending page handoff belong to the old orientation.
+        panOverflowX.set(0);
+        panOverflowY.set(0);
+        cancelEdgeHandoff();
+      }
+
+      const currentScale = scale.get();
       if (
-        previous !== null &&
-        (currentRotation !== previousRotation || current.scale < previous.scale) &&
+        rotationChanged &&
         !pageTransitionLocked.get() &&
-        current.scale > 1
+        tapZoomTarget.get() !== 1 &&
+        currentScale > 1
       ) {
         const currentX = translateX.get();
         const currentY = translateY.get();
         const constrained = constrainTranslation({
-          scale: current.scale,
+          scale: currentScale,
           translateX: currentX,
           translateY: currentY,
         });
 
         // Keep an active gesture anchored to the corrected position. Pinch baselines
         // live at startScale; pan baselines use the current screen coordinates.
-        const baselineRatio = hasActiveFocal.get() ? startScale.get() / current.scale : 1;
+        const baselineRatio = hasActiveFocal.get() ? startScale.get() / currentScale : 1;
         // Ignore rounding noise so it cannot cancel an otherwise valid timing animation.
         if (Math.abs(constrained.translateX - currentX) > 0.000001) {
           initialTranslateX.set(
@@ -911,6 +958,7 @@ export const useGestureViewer = <ItemT>({
       return;
     }
 
+    scheduleOnUI(stopPanInertia);
     onDismissStart?.();
 
     const dismissTargetIndex = pendingIndexRef.current;
@@ -946,10 +994,19 @@ export const useGestureViewer = <ItemT>({
     }
 
     dismissWithoutTrigger();
-  }, [animateDismissToRect, dismissWithoutTrigger, id, isPageTransitioningRef, onDismissStart]);
+  }, [
+    stopPanInertia,
+    animateDismissToRect,
+    dismissWithoutTrigger,
+    id,
+    isPageTransitioningRef,
+    onDismissStart,
+  ]);
 
+  // Keep recognizers stable across zoom changes; choose ownership at touch-down
+  // on the UI thread instead of toggling enabled mid-touch through React state.
   const dismissGesture = useMemo(() => {
-    const canDismiss = !isTriggerOpening && !isPinching && !isZoomed && dismissOptions.enabled;
+    const canDismiss = !isTriggerOpening && !isPinching && dismissOptions.enabled;
     const resetDismissTranslation = () => {
       'worklet';
       cancelAnimation(translateY);
@@ -966,19 +1023,24 @@ export const useGestureViewer = <ItemT>({
       .withRef(dismissGestureRef)
       .enabled(canDismiss)
       .onTouchesDown((event, stateManager) => {
-        if (event.numberOfTouches === 1) {
-          nativeInteractionHadMultipleTouches.set(false);
-          return;
-        }
-
         if (event.numberOfTouches > 1) {
           nativeInteractionHadMultipleTouches.set(true);
           suppressNativeTap.set(true);
           resetDismissTranslation();
           stateManager.fail();
+          return;
         }
+        if (event.numberOfTouches !== 1) {
+          return;
+        }
+        if (scale.get() > 1 && tapZoomTarget.get() !== 1) {
+          stateManager.fail();
+          return;
+        }
+        nativeInteractionHadMultipleTouches.set(false);
       })
       .onStart(() => {
+        finishPendingZoomOut();
         suppressNativeTap.set(true);
       })
       .onUpdate((event) => {
@@ -989,12 +1051,7 @@ export const useGestureViewer = <ItemT>({
         translateY.set(event.translationY / dismissOptions.resistance);
       })
       .onEnd((event) => {
-        if (nativeInteractionHadMultipleTouches.get()) {
-          resetDismissTranslation();
-          return;
-        }
-
-        if (pageTransitionLocked.get()) {
+        if (nativeInteractionHadMultipleTouches.get() || pageTransitionLocked.get()) {
           resetDismissTranslation();
           return;
         }
@@ -1019,11 +1076,12 @@ export const useGestureViewer = <ItemT>({
         }
       });
   }, [
+    finishPendingZoomOut,
+    tapZoomTarget,
     dismissOptions,
     handleDismiss,
     isPinching,
     isTriggerOpening,
-    isZoomed,
     nativeInteractionHadMultipleTouches,
     pageTransitionLocked,
     scale,
@@ -1122,6 +1180,7 @@ export const useGestureViewer = <ItemT>({
             contentHeight,
             contentWidth,
             rotation,
+            tapZoomTarget,
             x: event.x,
             y: event.y,
             width,
@@ -1134,6 +1193,7 @@ export const useGestureViewer = <ItemT>({
         }),
     [
       viewportSize,
+      tapZoomTarget,
       contentHeight,
       contentWidth,
       rotation,
@@ -1161,6 +1221,7 @@ export const useGestureViewer = <ItemT>({
         .enabled(enablePinchZoom)
         .onTouchesDown((event) => {
           if (event.numberOfTouches === 2) {
+            stopPanInertia();
             nativeInteractionHadMultipleTouches.set(true);
             suppressNativeTap.set(true);
             scheduleOnRN(setIsPinching, true);
@@ -1171,6 +1232,7 @@ export const useGestureViewer = <ItemT>({
             return;
           }
 
+          stopPanInertia();
           const currentScale = scale.get();
 
           nativeInteractionHadMultipleTouches.set(true);
@@ -1280,20 +1342,26 @@ export const useGestureViewer = <ItemT>({
                 startFocalY: focalY,
                 width,
               });
-            const { translateX: constrainedTranslateX, translateY: constrainedTranslateY } =
-              constrainTranslation({
+            animateZoom({
+              width,
+              height,
+              viewportSize,
+              contentWidth,
+              contentHeight,
+              rotation,
+              scale,
+              translateX,
+              translateY,
+              target: {
                 scale: maxZoomScale,
-                translateX: maxZoomScale <= 1 ? 0 : targetTranslateX,
-                translateY: maxZoomScale <= 1 ? 0 : targetTranslateY,
-              });
-            const settleConfig = {
-              duration: 300,
-              easing: Easing.bezier(0.25, 0.1, 0.25, 1),
-            };
-
-            scale.set(withTiming(maxZoomScale, settleConfig));
-            translateX.set(withTiming(constrainedTranslateX, settleConfig));
-            translateY.set(withTiming(constrainedTranslateY, settleConfig));
+                translateX: targetTranslateX,
+                translateY: targetTranslateY,
+              },
+              config: {
+                duration: 300,
+                easing: Easing.bezier(0.25, 0.1, 0.25, 1),
+              },
+            });
 
             return;
           }
@@ -1331,6 +1399,7 @@ export const useGestureViewer = <ItemT>({
           scheduleOnRN(setIsPinching, false);
         }),
     [
+      stopPanInertia,
       scale,
       enablePinchZoom,
       maxZoomScale,
@@ -1341,6 +1410,10 @@ export const useGestureViewer = <ItemT>({
       initialTranslateY,
       width,
       height,
+      viewportSize,
+      contentWidth,
+      contentHeight,
+      rotation,
       constrainTranslation,
       lastFocalX,
       lastFocalY,
@@ -1356,29 +1429,43 @@ export const useGestureViewer = <ItemT>({
   const zoomPanGesture = useMemo(
     () =>
       Gesture.Pan()
-        .enabled(enablePanWhenZoomed && !isPinching && isZoomed)
+        .enabled(enablePanWhenZoomed && !isPinching)
         .maxPointers(1)
         .activeCursor('grabbing')
         .averageTouches(true)
         .onTouchesDown((event, stateManager) => {
-          if (event.numberOfTouches === 1) {
-            nativeInteractionHadMultipleTouches.set(false);
-            return;
-          }
-
+          stopPanInertia();
           if (event.numberOfTouches > 1) {
+            cancelEdgeHandoff();
             nativeInteractionHadMultipleTouches.set(true);
             suppressNativeTap.set(true);
             stateManager.fail();
+            return;
           }
+          if (event.numberOfTouches !== 1) {
+            return;
+          }
+          if (scale.get() <= 1 || tapZoomTarget.get() === 1) {
+            stateManager.fail();
+            return;
+          }
+          nativeInteractionHadMultipleTouches.set(false);
         })
         .onBegin(() => {
           if (nativeInteractionHadMultipleTouches.get() || pageTransitionLocked.get()) {
             return;
           }
 
+          stopPanInertia();
           initialTranslateX.set(translateX.get());
           initialTranslateY.set(translateY.get());
+          const bounded = constrainTranslation({
+            scale: scale.get(),
+            translateX: translateX.get(),
+            translateY: translateY.get(),
+          });
+          panOverflowX.set(translateX.get() - bounded.translateX);
+          panOverflowY.set(translateY.get() - bounded.translateY);
         })
         .onStart(() => {
           suppressNativeTap.set(true);
@@ -1397,21 +1484,68 @@ export const useGestureViewer = <ItemT>({
             const { translateX: constrainedTranslateX, translateY: constrainedTranslateY } =
               constrainTranslation({
                 scale: currentScale,
+                overflowX: panOverflowX.get(),
+                overflowY: panOverflowY.get(),
                 translateX: newTranslateX,
                 translateY: newTranslateY,
               });
 
             translateX.set(constrainedTranslateX);
             translateY.set(constrainedTranslateY);
+
+            if (edgeHandoffEnabled && rotation.get() % 360 === 0) {
+              updateEdgeHandoff(
+                getEdgeHandoffDistance(newTranslateX - constrainedTranslateX, edgeHandoffThreshold),
+                Math.abs(event.translationX) > Math.abs(event.translationY),
+              );
+            }
+          }
+        })
+        .onEnd((event, success) => {
+          if (!success || nativeInteractionHadMultipleTouches.get() || pageTransitionLocked.get()) {
+            return;
+          }
+          const itemVelocityX = releaseEdgeHandoff(event.velocityX, event.velocityY);
+          startPanInertia(itemVelocityX ?? event.velocityX, event.velocityY);
+        })
+        .onFinalize((_event, success) => {
+          cancelEdgeHandoff();
+          // A tap zoom owns the translations once it starts; a late pan failure
+          // must not replace that animation with an overscroll return.
+          if (
+            success ||
+            tapZoomTarget.get() !== null ||
+            nativeInteractionHadMultipleTouches.get() ||
+            pageTransitionLocked.get()
+          ) {
+            return;
+          }
+          const bounded = constrainTranslation({
+            scale: scale.get(),
+            translateX: translateX.get(),
+            translateY: translateY.get(),
+          });
+          if (bounded.translateX !== translateX.get() || bounded.translateY !== translateY.get()) {
+            startPanInertia(0, 0);
           }
         }),
     [
+      tapZoomTarget,
+      cancelEdgeHandoff,
+      edgeHandoffEnabled,
+      edgeHandoffThreshold,
+      releaseEdgeHandoff,
+      rotation,
+      updateEdgeHandoff,
+      startPanInertia,
+      stopPanInertia,
       translateX,
       translateY,
       enablePanWhenZoomed,
       isPinching,
-      isZoomed,
       scale,
+      panOverflowX,
+      panOverflowY,
       initialTranslateX,
       initialTranslateY,
       constrainTranslation,
@@ -1427,6 +1561,7 @@ export const useGestureViewer = <ItemT>({
   );
 
   const onWebClick = useWebClickHandler({
+    tapZoomTarget,
     clearPendingWebSingleTap,
     viewportSize,
     contentHeight,

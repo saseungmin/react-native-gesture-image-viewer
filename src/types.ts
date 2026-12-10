@@ -1,6 +1,53 @@
 import type React from 'react';
 import type { StyleProp, ViewStyle } from 'react-native';
-import type { WithTimingConfig } from 'react-native-reanimated';
+import type { WithDecayConfig, WithTimingConfig } from 'react-native-reanimated';
+
+// Select individual fields across Reanimated's decay union without exposing
+// velocity, clamp, reduceMotion, or future upstream options in our public API.
+type DecayConfigField<Field extends string, Config = WithDecayConfig> = Config extends unknown
+  ? Field extends keyof Config
+    ? Config[Field]
+    : never
+  : never;
+
+export type GestureViewerPanInertiaConfig = {
+  /** Explicitly enables inertia when passing a configuration object. */
+  enabled: boolean;
+  /**
+   * Velocity decay rate. Values closer to 1 glide longer.
+   * @remarks Finite values strictly between 0 and 1; otherwise uses the default.
+   * @defaultValue 0.9997
+   */
+  deceleration?: DecayConfigField<'deceleration'>;
+  /**
+   * Multiplier applied to the release velocity when calculating movement.
+   * @remarks Must be finite and greater than zero; otherwise uses the default.
+   * @defaultValue 0.5
+   */
+  velocityFactor?: DecayConfigField<'velocityFactor'>;
+  /**
+   * Allows a brief overshoot at the content bounds before returning to the edge.
+   * @defaultValue true
+   */
+  rubberBandEffect?: DecayConfigField<'rubberBandEffect'>;
+  /**
+   * Strength of the return from an overshoot. Ignored when rubberBandEffect is false.
+   * @remarks Must be finite and greater than zero; otherwise uses the default.
+   * @defaultValue 1
+   */
+  rubberBandFactor?: DecayConfigField<'rubberBandFactor'>;
+};
+
+export type GestureViewerEdgeHandoffPagingConfig = {
+  /** Explicitly enables edge-handoff paging when passing a configuration object. */
+  enabled: boolean;
+  /**
+   * Drag distance in points past the zoomed item's edge before the page starts to follow the finger.
+   * @remarks Must be finite and non-negative; otherwise uses the default.
+   * @defaultValue 0
+   */
+  threshold?: number;
+};
 
 export type TriggerRect = {
   x: number;
@@ -236,6 +283,22 @@ export interface GestureViewerProps<ItemT> {
    * @defaultValue true
    */
   enablePanWhenZoomed?: boolean;
+  /**
+   * Momentum after releasing a zoomed pan. Requires enablePanWhenZoomed.
+   * Pass true for defaults, or an object with enabled: true to customize.
+   * Respects the system reduced-motion setting. Settles within the content bounds.
+   * @defaultValue false
+   */
+  panInertia?: boolean | GestureViewerPanInertiaConfig;
+  /**
+   * Continues a zoomed pan into paging once the item reaches its horizontal edge.
+   * Requires enablePanWhenZoomed and horizontalSwipe.enabled.
+   * Pass true for defaults, or an object with enabled: true to customize.
+   * The drag past the edge moves the page, horizontalSwipe thresholds decide the release,
+   * and the incoming item arrives at its fitted scale.
+   * @defaultValue false
+   */
+  edgeHandoffPaging?: boolean | GestureViewerEdgeHandoffPagingConfig;
   /**
    * Controls two-finger pinch gestures.
    * @remarks When `false`, two-finger zoom gestures are disabled.
