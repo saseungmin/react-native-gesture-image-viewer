@@ -313,4 +313,29 @@ describe('edge-handoff paging', () => {
     await drag(-(EDGE + 150));
     expect(page()).toBe(0);
   });
+
+  it.each([
+    { initialIndex: 0, direction: 1 },
+    { initialIndex: 2, direction: -1 },
+  ])(
+    'preserves the resisted position when re-grabbing boundary $initialIndex',
+    async ({ initialIndex, direction }) => {
+      const { drag, index, page, pan, release, result } = await setup({}, { initialIndex });
+      await drag(direction * (EDGE + 60));
+      await act(() => {
+        pan().handlers.onEnd?.({ velocityX: 0, velocityY: 0 } as never, true);
+        pan().handlers.onFinalize?.({} as never, true);
+      });
+      await act(() => jest.advanceTimersByTime(48));
+      const settling = page();
+      expect(Math.abs(settling)).toBeGreaterThan(0);
+      expect(Math.abs(settling)).toBeLessThan((60 / WIDTH) * EDGE_RESISTANCE);
+      await drag(direction * 30);
+      expect(page()).toBeCloseTo(settling - ((direction * 30) / WIDTH) * EDGE_RESISTANCE);
+      await release();
+      expect(page()).toBe(0);
+      expect(index()).toBe(initialIndex);
+      expect(result.current.isZoomed).toBe(true);
+    },
+  );
 });
