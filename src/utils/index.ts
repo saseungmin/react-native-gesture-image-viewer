@@ -29,6 +29,7 @@ export const clampTranslationToBounds = ({
   height,
   contentWidth,
   contentHeight,
+  rotation = 0,
   scale,
   translateX,
   translateY,
@@ -39,6 +40,7 @@ export const clampTranslationToBounds = ({
   height: number;
   contentWidth?: number;
   contentHeight?: number;
+  rotation?: number;
   translateX: number;
   translateY: number;
   scale: number;
@@ -59,6 +61,7 @@ export const clampTranslationToBounds = ({
     height,
     contentWidth,
     contentHeight,
+    rotation,
     scale,
   });
 

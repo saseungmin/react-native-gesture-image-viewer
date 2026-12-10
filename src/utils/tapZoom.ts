@@ -1,5 +1,7 @@
-import { cancelAnimation, Easing, withTiming } from 'react-native-reanimated';
+import { cancelAnimation, Easing } from 'react-native-reanimated';
 import type { SharedValue } from 'react-native-reanimated';
+
+import { animateZoom } from './animateZoom';
 
 import { clampTranslationToBounds } from '.';
 
@@ -10,6 +12,7 @@ export const getTapZoomTarget = ({
   height,
   contentWidth,
   contentHeight,
+  rotation = 0,
   maxZoomScale,
   scale,
 }: {
@@ -19,6 +22,7 @@ export const getTapZoomTarget = ({
   height: number;
   contentWidth?: number;
   contentHeight?: number;
+  rotation?: number;
   maxZoomScale: number;
   scale: number;
 }) => {
@@ -31,6 +35,7 @@ export const getTapZoomTarget = ({
     scale: nextScale,
     ...clampTranslationToBounds({
       contentHeight,
+      rotation,
       contentWidth,
       height,
       scale: nextScale,
@@ -46,8 +51,10 @@ export const applyTapZoomAtPoint = ({
   y,
   width,
   height,
+  viewportSize,
   contentWidth,
   contentHeight,
+  rotation,
   maxZoomScale,
   scale,
   translateX,
@@ -58,8 +65,10 @@ export const applyTapZoomAtPoint = ({
   y: number;
   width: number;
   height: number;
-  contentWidth?: number;
-  contentHeight?: number;
+  viewportSize?: SharedValue<{ width: number; height: number }>;
+  contentWidth?: SharedValue<number>;
+  contentHeight?: SharedValue<number>;
+  rotation?: SharedValue<number>;
   maxZoomScale: number;
   scale: SharedValue<number>;
   translateX: SharedValue<number>;
@@ -69,8 +78,9 @@ export const applyTapZoomAtPoint = ({
   'worklet';
 
   const target = getTapZoomTarget({
-    contentHeight,
-    contentWidth,
+    contentHeight: contentHeight?.get(),
+    rotation: rotation?.get(),
+    contentWidth: contentWidth?.get(),
     height,
     maxZoomScale,
     scale: scale.get(),
@@ -83,17 +93,26 @@ export const applyTapZoomAtPoint = ({
     easing: Easing.bezier(0.25, 0.1, 0.25, 1),
   };
 
-  translateX.set(withTiming(target.translateX, timingConfig));
-  translateY.set(withTiming(target.translateY, timingConfig));
-  // Cancel the previous scale animation before publishing the new target so its
-  // cancellation callback cannot clear the new transition.
+  // Finish the old transition before publishing a new target.
   cancelAnimation(scale);
   tapZoomTarget?.set(target.scale);
-  scale.set(
-    withTiming(target.scale, timingConfig, () => {
+  animateZoom({
+    viewportSize,
+    width,
+    height,
+    contentWidth,
+    contentHeight,
+    rotation,
+    scale,
+    translateX,
+    translateY,
+    target,
+    config: timingConfig,
+    onComplete: () => {
+      'worklet';
       tapZoomTarget?.set(null);
-    }),
-  );
+    },
+  });
 };
 
 /** A new touch can take over an explicitly requested return to fitted scale. */

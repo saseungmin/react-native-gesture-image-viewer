@@ -216,6 +216,20 @@ describe('edge-handoff paging', () => {
     expect(page()).toBe(0);
   });
 
+  it('cancels an active page handoff if the image rotates before release', async () => {
+    const { drag, index, page, release, result } = await setup();
+    await drag(-(EDGE + 150));
+    expect(page()).toBeGreaterThan(0);
+
+    await act(() => registry.getManager('handoff')!.rotate());
+    await act(() => jest.advanceTimersByTime(400));
+    await release(-2000);
+
+    expect(index()).toBe(1);
+    expect(page()).toBe(0);
+    expect(result.current.isRotated).toBe(true);
+  });
+
   it('settles the page when a second finger turns the drag into a pinch', async () => {
     const { drag, index, page, pan } = await setup();
     await drag(-(EDGE + 150));

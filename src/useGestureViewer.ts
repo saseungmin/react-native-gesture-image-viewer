@@ -46,6 +46,7 @@ import { usePanInertia } from './usePanInertia';
 import { type EmitSingleTap, useWebClickHandler } from './useWebClickHandler';
 import { useWebSingleTapTimer } from './useWebSingleTapTimer';
 import { clampTranslationToBounds, resolveGeometrySyncTranslationMode } from './utils';
+import { animateZoom } from './utils/animateZoom';
 import { getDismissDistance, shouldDismissByDirection } from './utils/dismiss';
 import { getEdgeHandoffDistance, resolveEdgeHandoffPaging } from './utils/edgeHandoffPaging';
 import { applyTapZoomAtPoint, finishTapZoomOut } from './utils/tapZoom';
@@ -168,6 +169,7 @@ export const useGestureViewer = <ItemT>({
   const initialTranslateX = useSharedValue(0);
   const panOverflowX = useSharedValue(0);
   const panOverflowY = useSharedValue(0);
+  const activePanTranslation = useSharedValue<{ x: number; y: number } | null>(null);
   const startScale = useSharedValue(1);
 
   const translateY = useSharedValue(0);
@@ -175,6 +177,7 @@ export const useGestureViewer = <ItemT>({
   const scale = useSharedValue(1);
   const tapZoomTarget = useSharedValue<number | null>(null);
   const rotation = useSharedValue(0);
+  const viewportSize = useSharedValue({ width, height });
   const contentWidth = useSharedValue(width);
   const contentHeight = useSharedValue(height);
 
@@ -259,6 +262,12 @@ export const useGestureViewer = <ItemT>({
   const syncActiveContentDimensions = useCallback(
     (index = pendingIndexRef.current) => {
       const viewport = viewportRef.current;
+      if (
+        viewportSize.get().width !== viewport.width ||
+        viewportSize.get().height !== viewport.height
+      ) {
+        viewportSize.set(viewport);
+      }
       const fitted = fitItemDimensions(
         resolveItemDimensions({
           data: dataRef.current,
@@ -318,6 +327,7 @@ export const useGestureViewer = <ItemT>({
       const constrained = clampTranslationToBounds({
         contentHeight: fitted.height,
         contentWidth: fitted.width,
+        rotation: rotation.get(),
         height: viewport.height,
         width: viewport.width,
         scale: currentScale,
@@ -327,7 +337,7 @@ export const useGestureViewer = <ItemT>({
       translateX.set(withTiming(constrained.translateX));
       translateY.set(withTiming(constrained.translateY));
     },
-    [contentHeight, contentWidth, scale, translateX, translateY],
+    [contentHeight, contentWidth, rotation, scale, translateX, translateY, viewportSize],
   );
 
   const setItemDimensions = useCallback(
@@ -369,6 +379,7 @@ export const useGestureViewer = <ItemT>({
         overflowY,
         contentHeight: contentHeight.get(),
         contentWidth: contentWidth.get(),
+        rotation: rotation.get(),
         height,
         scale: targetScale,
         translateX: targetX,
@@ -376,7 +387,7 @@ export const useGestureViewer = <ItemT>({
         width,
       });
     },
-    [contentHeight, contentWidth, height, width],
+    [contentHeight, contentWidth, height, rotation, width],
   );
 
   const resetTransformState = useCallback(() => {
@@ -386,8 +397,18 @@ export const useGestureViewer = <ItemT>({
     initialTranslateY.set(withTiming(0));
     startScale.set(withTiming(1));
     scale.set(withTiming(1));
+    activePanTranslation.set(null);
     rotation.set(0);
-  }, [initialTranslateX, initialTranslateY, rotation, scale, startScale, translateX, translateY]);
+  }, [
+    activePanTranslation,
+    initialTranslateX,
+    initialTranslateY,
+    rotation,
+    scale,
+    startScale,
+    translateX,
+    translateY,
+  ]);
 
   const resetTransformStateImmediately = useCallback(() => {
     cancelAnimation(translateX);
@@ -403,8 +424,18 @@ export const useGestureViewer = <ItemT>({
     initialTranslateY.set(0);
     startScale.set(1);
     scale.set(1);
+    activePanTranslation.set(null);
     rotation.set(0);
-  }, [initialTranslateX, initialTranslateY, rotation, scale, startScale, translateX, translateY]);
+  }, [
+    activePanTranslation,
+    initialTranslateX,
+    initialTranslateY,
+    rotation,
+    scale,
+    startScale,
+    translateX,
+    translateY,
+  ]);
 
   const commitCurrentIndex = useCallback(
     (nextIndex: number) => {
@@ -554,6 +585,7 @@ export const useGestureViewer = <ItemT>({
   }, [navigateByDirection]);
 
   useGestureViewerManagerBridge({
+    viewportSize,
     contentHeight,
     contentWidth,
     currentIndexRef,
@@ -608,6 +640,70 @@ export const useGestureViewer = <ItemT>({
     (currentRotation, previousRotation) => {
       if (currentRotation !== previousRotation && hasRotationChangeListeners.get()) {
         scheduleOnRN(emitRotationChange, currentRotation, previousRotation);
+      }
+
+      const rotationChanged = previousRotation !== null && currentRotation !== previousRotation;
+      if (rotationChanged) {
+        // A held edge and a pending page handoff belong to the old orientation.
+        panOverflowX.set(0);
+        panOverflowY.set(0);
+        cancelEdgeHandoff();
+      }
+
+      const currentScale = scale.get();
+      if (
+        rotationChanged &&
+        !pageTransitionLocked.get() &&
+        tapZoomTarget.get() !== 1 &&
+        currentScale > 1
+      ) {
+        const currentX = translateX.get();
+        const currentY = translateY.get();
+        const constrained = constrainTranslation({
+          scale: currentScale,
+          translateX: currentX,
+          translateY: currentY,
+        });
+
+        const panTranslation = activePanTranslation.get();
+        const correctionX = constrained.translateX - currentX;
+        const correctionY = constrained.translateY - currentY;
+        // Ignore rounding noise so it cannot cancel an otherwise valid timing animation.
+        const correctX = Math.abs(correctionX) > 0.000001;
+        const correctY = Math.abs(correctionY) > 0.000001;
+        if (hasActiveFocal.get()) {
+          const initialScale = startScale.get();
+          const pinchTranslation = calculateFocalPointTranslation({
+            currentFocalX: lastFocalX.get(),
+            currentFocalY: lastFocalY.get(),
+            height,
+            initialScale,
+            initialTranslateX: initialTranslateX.get(),
+            initialTranslateY: initialTranslateY.get(),
+            nextScale: currentScale,
+            startFocalX: startFocalX.get(),
+            startFocalY: startFocalY.get(),
+            width,
+          });
+          // Rebase from the focal sample, including movement clipped by the old bounds.
+          const baselineRatio = initialScale / currentScale;
+          initialTranslateX.set(
+            initialTranslateX.get() +
+              ((correctX ? constrained.translateX : currentX) - pinchTranslation.translateX) *
+                baselineRatio,
+          );
+          initialTranslateY.set(
+            initialTranslateY.get() +
+              ((correctY ? constrained.translateY : currentY) - pinchTranslation.translateY) *
+                baselineRatio,
+          );
+        } else if (panTranslation !== null) {
+          // Discard distance already blocked by the previous bounds.
+          initialTranslateX.set((correctX ? constrained.translateX : currentX) - panTranslation.x);
+          initialTranslateY.set((correctY ? constrained.translateY : currentY) - panTranslation.y);
+        }
+        if (correctX) translateX.set(constrained.translateX);
+        if (correctY) translateY.set(constrained.translateY);
       }
 
       const currentIsRotated = currentRotation % 360 !== 0;
@@ -1125,9 +1221,11 @@ export const useGestureViewer = <ItemT>({
           }
 
           applyTapZoomAtPoint({
+            viewportSize,
+            contentHeight,
+            contentWidth,
+            rotation,
             tapZoomTarget,
-            contentHeight: contentHeight.get(),
-            contentWidth: contentWidth.get(),
             x: event.x,
             y: event.y,
             width,
@@ -1139,9 +1237,11 @@ export const useGestureViewer = <ItemT>({
           });
         }),
     [
+      viewportSize,
       tapZoomTarget,
       contentHeight,
       contentWidth,
+      rotation,
       enableDoubleTapZoom,
       height,
       maxZoomScale,
@@ -1287,20 +1387,26 @@ export const useGestureViewer = <ItemT>({
                 startFocalY: focalY,
                 width,
               });
-            const { translateX: constrainedTranslateX, translateY: constrainedTranslateY } =
-              constrainTranslation({
+            animateZoom({
+              width,
+              height,
+              viewportSize,
+              contentWidth,
+              contentHeight,
+              rotation,
+              scale,
+              translateX,
+              translateY,
+              target: {
                 scale: maxZoomScale,
-                translateX: maxZoomScale <= 1 ? 0 : targetTranslateX,
-                translateY: maxZoomScale <= 1 ? 0 : targetTranslateY,
-              });
-            const settleConfig = {
-              duration: 300,
-              easing: Easing.bezier(0.25, 0.1, 0.25, 1),
-            };
-
-            scale.set(withTiming(maxZoomScale, settleConfig));
-            translateX.set(withTiming(constrainedTranslateX, settleConfig));
-            translateY.set(withTiming(constrainedTranslateY, settleConfig));
+                translateX: targetTranslateX,
+                translateY: targetTranslateY,
+              },
+              config: {
+                duration: 300,
+                easing: Easing.bezier(0.25, 0.1, 0.25, 1),
+              },
+            });
 
             return;
           }
@@ -1349,6 +1455,10 @@ export const useGestureViewer = <ItemT>({
       initialTranslateY,
       width,
       height,
+      viewportSize,
+      contentWidth,
+      contentHeight,
+      rotation,
       constrainTranslation,
       lastFocalX,
       lastFocalY,
@@ -1392,6 +1502,7 @@ export const useGestureViewer = <ItemT>({
           }
 
           stopPanInertia();
+          activePanTranslation.set({ x: 0, y: 0 });
           initialTranslateX.set(translateX.get());
           initialTranslateY.set(translateY.get());
           const bounded = constrainTranslation({
@@ -1413,6 +1524,7 @@ export const useGestureViewer = <ItemT>({
           const currentScale = scale.get();
 
           if (currentScale > 1) {
+            activePanTranslation.set({ x: event.translationX, y: event.translationY });
             const newTranslateX = initialTranslateX.get() + event.translationX;
             const newTranslateY = initialTranslateY.get() + event.translationY;
 
@@ -1455,6 +1567,7 @@ export const useGestureViewer = <ItemT>({
           startPanInertia(itemVelocityX ?? event.velocityX, event.velocityY);
         })
         .onFinalize((_event, success) => {
+          activePanTranslation.set(null);
           cancelEdgeHandoff();
           // A tap zoom owns the translations once it starts; a late pan failure
           // must not replace that animation with an overscroll return.
@@ -1476,6 +1589,7 @@ export const useGestureViewer = <ItemT>({
           }
         }),
     [
+      activePanTranslation,
       tapZoomTarget,
       cancelEdgeHandoff,
       edgeHandoffActive,
@@ -1510,8 +1624,10 @@ export const useGestureViewer = <ItemT>({
   const onWebClick = useWebClickHandler({
     tapZoomTarget,
     clearPendingWebSingleTap,
+    viewportSize,
     contentHeight,
     contentWidth,
+    rotation,
     emitSingleTap,
     enableDoubleTapZoom,
     getCurrentTapTarget,
