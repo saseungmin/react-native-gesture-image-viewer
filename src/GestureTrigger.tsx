@@ -1,8 +1,8 @@
-import type { ReactElement } from 'react';
 import { Children, cloneElement, isValidElement, useCallback, useMemo, useRef } from 'react';
+import type { ReactElement } from 'react';
 import { View } from 'react-native';
 
-import { registry } from './GestureViewerRegistry';
+import { type GestureTriggerNode, registry } from './GestureViewerRegistry';
 
 /**
  * Minimal contract for a pressable child's props.
@@ -67,10 +67,10 @@ export function GestureTrigger<T extends WithOnPress>({
   children,
   onPress,
 }: GestureTriggerProps<T>) {
-  const ref = useRef<View | null>(null);
+  const ref = useRef<GestureTriggerNode | null>(null);
 
   const handleRef = useCallback(
-    (node: View | null) => {
+    (node: GestureTriggerNode | null) => {
       ref.current = node;
 
       if (index === undefined) {
