@@ -1,4 +1,6 @@
-import { Gesture, type ComposedGesture, type GestureType } from 'react-native-gesture-handler';
+import { Gesture, type GestureType } from 'react-native-gesture-handler';
+
+type ComposedGesture = ReturnType<typeof Gesture.Race>;
 
 type GestureViewerGestures = {
   dismissGesture: GestureType;

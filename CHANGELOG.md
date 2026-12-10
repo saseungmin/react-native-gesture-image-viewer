@@ -1,5 +1,35 @@
 # react-native-gesture-image-viewer
 
+## 3.2.0
+
+### Minor Changes
+
+- [#217](https://github.com/saseungmin/react-native-gesture-image-viewer/pull/217) [`77d1984`](https://github.com/saseungmin/react-native-gesture-image-viewer/commit/77d1984cf478efdf9969e5443d1d7cc229ec8cb9) Thanks [@ItsMeJules](https://github.com/ItsMeJules)! - Add opt-in `edgeHandoffPaging` to let a zoomed pan continue into paging once the image reaches its edge, as in the iOS Photos app.
+  
+  ```tsx
+  // Enable with defaults
+  <GestureViewer data={images} renderItem={renderImage} edgeHandoffPaging />
+  
+  // Wait for 40pt of drag past the edge before the page follows
+  <GestureViewer
+    data={images}
+    renderItem={renderImage}
+    edgeHandoffPaging={{ enabled: true, threshold: 40 }}
+  />
+  ```
+  
+  Disabled by default. The drag past the edge moves the page, the existing `horizontalSwipe` thresholds decide the release, and the incoming image arrives at its fitted scale.
+
+### Patch Changes
+
+- [#223](https://github.com/saseungmin/react-native-gesture-image-viewer/pull/223) [`e760d29`](https://github.com/saseungmin/react-native-gesture-image-viewer/commit/e760d2932e0dc746c209c1b17cce4059474e4b2b) Thanks [@saseungmin](https://github.com/saseungmin)! - Correct the minimum React Native peer requirement to 0.78 to match Reanimated 4's supported range. [Reanimated compatibility table](https://docs.swmansion.com/react-native-reanimated/docs/guides/compatibility/)
+  
+  Apply absolute-fill styles through style arrays so the viewer source type-checks on React Native 0.78. Update view ref and gesture composition types for React Native 0.88 and Gesture Handler 3.
+  
+  Verified source types and viewer integration on React Native 0.78.3 with Gesture Handler 2.24.0. The Expo SDK 58 example was verified on React Native 0.88.2 with Gesture Handler 3.3.0.
+
+- [#222](https://github.com/saseungmin/react-native-gesture-image-viewer/pull/222) [`cac2888`](https://github.com/saseungmin/react-native-gesture-image-viewer/commit/cac28884280b5c5b1c46ba8c2b56e2acbc8c90b6) Thanks [@saseungmin](https://github.com/saseungmin)! - Keep the zoomed image's vertical position fixed while the drag moves the page. With looping off, grabbing a page again while it settles at either end of the gallery now continues from its current position without a jump.
+
 ## 3.1.0
 
 ### Minor Changes

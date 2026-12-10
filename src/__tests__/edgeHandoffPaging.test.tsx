@@ -80,6 +80,12 @@ describe('edge-handoff paging', () => {
     const center = hook.result.current.centerVirtualIndex;
     const page = () => hook.result.current.visualPage.get() - center;
     const index = () => registry.getManager('handoff')!.getState().currentIndex;
+    const translateY = () =>
+      (
+        hook.result.current.animatedStyle as unknown as {
+          initial: { updater: () => { transform: Record<string, number>[] } };
+        }
+      ).initial.updater().transform[3]!.translateY!;
 
     async function drag(translationX: number, translationY = 0) {
       await act(() => {
@@ -105,7 +111,7 @@ describe('edge-handoff paging', () => {
     }
 
     expect(hook.result.current.isZoomed).toBe(true);
-    return { ...hook, drag, index, move, page, pan, release };
+    return { ...hook, drag, index, move, page, pan, release, translateY };
   }
 
   it('leaves the page alone when the prop is omitted', async () => {
@@ -326,5 +332,81 @@ describe('edge-handoff paging', () => {
     await act(() => jest.advanceTimersByTime(500));
     await drag(-(EDGE + 150));
     expect(page()).toBe(0);
+  });
+
+  it.each([
+    { initialIndex: 0, direction: 1 },
+    { initialIndex: 2, direction: -1 },
+  ])(
+    'preserves the resisted position when re-grabbing boundary $initialIndex',
+    async ({ initialIndex, direction }) => {
+      const { drag, index, page, pan, release, result } = await setup({}, { initialIndex });
+      await drag(direction * (EDGE + 60));
+      await act(() => {
+        pan().handlers.onEnd?.({ velocityX: 0, velocityY: 0 } as never, true);
+        pan().handlers.onFinalize?.({} as never, true);
+      });
+      await act(() => jest.advanceTimersByTime(48));
+      const settling = page();
+      expect(Math.abs(settling)).toBeGreaterThan(0);
+      expect(Math.abs(settling)).toBeLessThan((60 / WIDTH) * EDGE_RESISTANCE);
+      await drag(direction * 30);
+      expect(page()).toBeCloseTo(settling - ((direction * 30) / WIDTH) * EDGE_RESISTANCE);
+      await release();
+      expect(page()).toBe(0);
+      expect(index()).toBe(initialIndex);
+      expect(result.current.isZoomed).toBe(true);
+    },
+  );
+
+  it('keeps the existing vertical position while a horizontal handoff follows the finger', async () => {
+    const { drag, move, page, release, translateY } = await setup();
+    await drag(-100, 80);
+    expect(translateY()).toBe(80);
+    await release();
+    await drag(-160);
+    expect(page()).toBeCloseTo(60 / WIDTH);
+    expect(translateY()).toBe(80);
+    await move(-180, 220);
+    expect(page()).toBeCloseTo(80 / WIDTH);
+    expect(translateY()).toBe(80);
+  });
+
+  it('resumes vertical panning without applying movement accumulated during the handoff', async () => {
+    const { drag, move, page, release, translateY } = await setup();
+    await drag(-100, 80);
+    await release();
+    await drag(-160);
+    await move(-180, 220);
+    await move(-50, 260);
+    expect(page()).toBe(0);
+    expect(translateY()).toBe(80);
+    await move(-50, 280);
+    expect(translateY()).toBe(100);
+  });
+
+  it.each([{ edgeHandoffPaging: false }, { horizontalSwipe: { enabled: false } }])(
+    'allows vertical panning when handoff cannot start (%p)',
+    async (props) => {
+      const { drag, move, page, translateY } = await setup(props);
+      await drag(-(EDGE + 30), 40);
+      await move(-(EDGE + 60), 100);
+      expect(page()).toBe(0);
+      expect(translateY()).toBe(100);
+    },
+  );
+
+  it('allows vertical panning on a new drag after an active handoff is cancelled', async () => {
+    const { drag, move, pan, translateY } = await setup();
+    await drag(-(EDGE + 30));
+    await move(-(EDGE + 60), 100);
+    await act(() => {
+      pan().handlers.onEnd?.({ velocityX: 0, velocityY: 0 } as never, false);
+      pan().handlers.onFinalize?.({} as never, false);
+    });
+    await act(() => jest.advanceTimersByTime(1000));
+    const afterCancel = translateY();
+    await drag(40, 60);
+    expect(translateY()).toBe(afterCancel + 60);
   });
 });

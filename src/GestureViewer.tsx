@@ -139,8 +139,10 @@ export function GestureViewer<ItemT>({
     <GestureHandlerRootView>
       <GestureDetector gesture={gesture}>
         <View style={[styles.container, { height, width }, containerStyle]}>
-          <Animated.View style={[styles.background, backdropStyleProps, backdropStyle]} />
-          <Animated.View style={styles.content} {...webContentProps}>
+          <Animated.View
+            style={[StyleSheet.absoluteFill, styles.background, backdropStyleProps, backdropStyle]}
+          />
+          <Animated.View style={[StyleSheet.absoluteFill, styles.content]} {...webContentProps}>
             {renderWindowSlots.map((slot) => (
               <RenderWindowSlotView
                 animatedStyle={animatedStyle}
@@ -166,14 +168,12 @@ export function GestureViewer<ItemT>({
 
 const styles = StyleSheet.create({
   background: {
-    ...StyleSheet.absoluteFill,
     backgroundColor: '#000',
   },
   container: {
     overflow: 'hidden',
   },
   content: {
-    ...StyleSheet.absoluteFill,
     overflow: 'hidden',
   },
   item: {

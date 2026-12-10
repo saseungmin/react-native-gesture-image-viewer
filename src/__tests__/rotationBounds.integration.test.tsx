@@ -1,5 +1,5 @@
 import { act, cleanup, renderHook } from '@testing-library/react-native';
-import type { PanGesture, TapGesture } from 'react-native-gesture-handler';
+import type { LegacyPanGesture, LegacyTapGesture } from 'react-native-gesture-handler';
 
 import { registry } from '../GestureViewerRegistry';
 import { useGestureViewer } from '../useGestureViewer';
@@ -64,7 +64,7 @@ describe('rotation bounds lifecycle', () => {
     await act(async () => viewer.values.scale.set(2));
     const pan = viewer.hook.result.current.zoomGesture
       .toGestureArray()
-      .find((gesture) => gesture.handlerName === 'PanGestureHandler') as PanGesture;
+      .find((gesture) => gesture.handlerName === 'PanGestureHandler') as LegacyPanGesture;
     await act(async () => {
       pan.handlers.onBegin?.({} as never);
       pan.handlers.onUpdate?.({ translationX: 395, translationY: 0 } as never);
@@ -152,7 +152,7 @@ describe('rotation bounds lifecycle', () => {
     });
     const pan = viewer.hook.result.current.zoomGesture
       .toGestureArray()
-      .find((gesture) => gesture.handlerName === 'PanGestureHandler') as PanGesture;
+      .find((gesture) => gesture.handlerName === 'PanGestureHandler') as LegacyPanGesture;
     await act(async () => {
       pan.handlers.onBegin?.({} as never);
       pan.handlers.onUpdate?.({ translationX: 0, translationY: 0 } as never);
@@ -181,7 +181,7 @@ describe('rotation bounds lifecycle', () => {
     expect(viewer.read().y).toBe(360);
     const pan = viewer.hook.result.current.zoomGesture
       .toGestureArray()
-      .find((gesture) => gesture.handlerName === 'PanGestureHandler') as PanGesture;
+      .find((gesture) => gesture.handlerName === 'PanGestureHandler') as LegacyPanGesture;
     await act(async () => {
       pan.handlers.onTouchesDown?.({ numberOfTouches: 1 } as never, {} as never);
       pan.handlers.onBegin?.({} as never);
@@ -215,8 +215,8 @@ describe('rotation bounds lifecycle', () => {
       .find(
         (gesture) =>
           gesture.handlerName === 'TapGestureHandler' &&
-          (gesture as TapGesture).config.numberOfTaps === 2,
-      ) as TapGesture;
+          (gesture as LegacyTapGesture).config.numberOfTaps === 2,
+      ) as LegacyTapGesture;
     await act(async () => doubleTap.handlers.onEnd?.({ x: 0, y: 0 } as never, true));
     await act(async () => jest.advanceTimersByTime(400));
     expect(viewer.values.scale.get()).toBe(4);
@@ -239,8 +239,8 @@ describe('rotation bounds lifecycle', () => {
       .find(
         (gesture) =>
           gesture.handlerName === 'TapGestureHandler' &&
-          (gesture as TapGesture).config.numberOfTaps === 2,
-      ) as TapGesture;
+          (gesture as LegacyTapGesture).config.numberOfTaps === 2,
+      ) as LegacyTapGesture;
     await act(async () => doubleTap.handlers.onEnd?.({ x: 0, y: 0 } as never, true));
     await act(async () => jest.advanceTimersByTime(500));
     expect(viewer.values.scale.get()).toBe(4);
@@ -331,8 +331,8 @@ describe('rotation bounds lifecycle', () => {
       .find(
         (gesture) =>
           gesture.handlerName === 'TapGestureHandler' &&
-          (gesture as TapGesture).config.numberOfTaps === 2,
-      ) as TapGesture;
+          (gesture as LegacyTapGesture).config.numberOfTaps === 2,
+      ) as LegacyTapGesture;
     await act(async () => doubleTap.handlers.onEnd?.({ x: 0, y: 0 } as never, true));
     await act(async () => jest.advanceTimersByTime(290));
     await viewer.hook.rerender({ width: 200, height: 852 });
