@@ -1,3 +1,5 @@
+import { normalizeImagePath } from '@rspress/core/runtime';
+
 # 제스처 기능
 
 `react-native-gesture-image-viewer`는 페이지 넘김, 스와이프 닫기, 핀치 줌, 더블 탭 줌, 확대 상태의 팬을 지원합니다.
@@ -16,6 +18,34 @@
   onDismiss={closeViewer}
 />
 ```
+
+<div
+  style={{
+    display: 'grid',
+    gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 180px), 1fr))',
+    gap: 16,
+    marginBlock: 24,
+  }}
+>
+  {[
+    ['iOS', 'ios'],
+    ['Android', 'android'],
+    ['Web', 'web'],
+  ].map(([label, platform]) => (
+    <figure key={platform} style={{ margin: 0 }}>
+      <video
+        src={normalizeImagePath(`/guide/usage/vertical-paging-${platform}.mp4`)}
+        aria-label={`${label} 세로 페이지 넘김 데모`}
+        controls
+        playsInline
+        muted
+        preload="metadata"
+        style={{ display: 'block', width: '100%', maxHeight: 440, borderRadius: 8 }}
+      />
+      <figcaption style={{ marginTop: 8, textAlign: 'center' }}>{label}</figcaption>
+    </figure>
+  ))}
+</div>
 
 | `paging.direction`     | 사진 넘기기                          | 기본 스와이프 닫기 | `dismiss.direction`                                             |
 | ---------------------- | ------------------------------------ | ------------------ | --------------------------------------------------------------- |
