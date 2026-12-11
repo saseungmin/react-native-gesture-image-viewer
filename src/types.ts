@@ -101,6 +101,46 @@ export type GestureViewerRenderItemInfo = {
 
 export type GestureViewerDismissDirection = 'down' | 'up' | 'both';
 
+export type GestureViewerPagingDirection = 'horizontal' | 'vertical';
+
+export interface GestureViewerSwipeConfig {
+  /**
+   * Enables user-driven page swipes. Controller navigation and autoplay stay available when false.
+   * @defaultValue true
+   */
+  enabled?: boolean;
+  /**
+   * Distance threshold as a ratio of viewer width for horizontal paging or height for vertical paging.
+   * @remarks A page commits when distance or velocity is strictly greater than its threshold. Zero and finite values greater than one are accepted. Negative and non-finite values use the default.
+   * @defaultValue 0.25
+   */
+  distanceThresholdRatio?: number;
+  /**
+   * Release velocity threshold along the paging axis, in points per second.
+   * @remarks A page commits when distance or velocity is strictly greater than its threshold. Zero is accepted. Negative and non-finite values use the default.
+   * @defaultValue 800
+   */
+  velocityThreshold?: number;
+}
+
+export interface GestureViewerPagingConfig<
+  Direction extends GestureViewerPagingDirection = GestureViewerPagingDirection,
+> {
+  /**
+   * Axis used for page layout, swipes, controller navigation, and autoplay.
+   * @defaultValue 'horizontal'
+   */
+  direction?: Direction;
+  /**
+   * Page swipe settings for the selected axis.
+   * @remarks In horizontal mode, each specified field takes precedence over horizontalSwipe. Vertical mode uses these settings and defaults.
+   */
+  swipe?: GestureViewerSwipeConfig;
+}
+
+type DismissDirectionFor<Direction extends GestureViewerPagingDirection> =
+  Direction extends 'vertical' ? never : GestureViewerDismissDirection;
+
 export interface TriggerAnimationConfig extends WithTimingConfig {
   /**
    * Animation duration in milliseconds
@@ -118,7 +158,10 @@ export interface TriggerAnimationConfig extends WithTimingConfig {
   onAnimationComplete?: () => void;
 }
 
-export interface GestureViewerProps<ItemT> {
+export interface GestureViewerProps<
+  ItemT,
+  Direction extends GestureViewerPagingDirection = GestureViewerPagingDirection,
+> {
   /**
    * When you want to efficiently manage multiple `GestureViewer` instances, you can use the `id` prop to use multiple `GestureViewer` components.
    * @remarks `GestureViewer` automatically removes instances from memory when components are unmounted, so no manual memory management is required.
@@ -222,8 +265,13 @@ export interface GestureViewerProps<ItemT> {
    */
   autoPlayInterval?: number;
   /**
+   * Paging axis and page swipe settings.
+   * @remarks Vertical paging advances upward and dismisses with a left or right swipe. Horizontal paging preserves the existing vertical dismiss directions.
+   */
+  paging?: GestureViewerPagingConfig<Direction>;
+  /**
    * Dismiss gesture options.
-   * @remarks Useful for closing modals with configurable vertical swipe gestures.
+   * @remarks Horizontal paging uses vertical dismiss gestures. Vertical paging dismisses in either horizontal direction.
    */
   dismiss?: {
     /**
@@ -233,17 +281,17 @@ export interface GestureViewerProps<ItemT> {
     enabled?: boolean;
     /**
      * Controls which vertical swipe direction can trigger `onDismiss`.
-     * @remarks Use `down` for backward-compatible behavior, `up` for upward-only dismiss, or `both` for either direction.
+     * @remarks Applies to horizontal paging only. Vertical paging dismisses left or right and ignores this field at runtime. Use `down` for downward dismiss, `up` for upward dismiss, or `both` for either vertical direction.
      * @defaultValue 'down'
      */
-    direction?: GestureViewerDismissDirection;
+    direction?: DismissDirectionFor<Direction>;
     /**
-     * `threshold` controls when `onDismiss` is called by applying a threshold value during vertical gestures.
+     * Drag distance in points along the dismiss axis required to call `onDismiss`.
      * @defaultValue 80
      */
     threshold?: number;
     /**
-     * `resistance` controls the range of vertical movement by applying resistance during dismiss gestures.
+     * Resistance applied to movement along the dismiss axis.
      * @defaultValue 2
      */
     resistance?: number;
@@ -257,6 +305,7 @@ export interface GestureViewerProps<ItemT> {
   /**
    * Horizontal swipe gesture options.
    * @remarks Controls user-driven left/right page swipe gestures. Controller navigation and autoplay remain available when disabled.
+   * @deprecated Use paging.swipe. Each specified paging.swipe field takes precedence in horizontal mode. Vertical mode ignores horizontalSwipe.
    */
   horizontalSwipe?: {
     /**
@@ -291,10 +340,10 @@ export interface GestureViewerProps<ItemT> {
    */
   panInertia?: boolean | GestureViewerPanInertiaConfig;
   /**
-   * Continues a zoomed pan into paging once the item reaches its horizontal edge.
-   * Requires enablePanWhenZoomed and horizontalSwipe.enabled.
+   * Continues a zoomed pan into paging once the item reaches its edge along the paging axis.
+   * Requires enablePanWhenZoomed and enabled page swipes.
    * Pass true for defaults, or an object with enabled: true to customize.
-   * The drag past the edge moves the page, horizontalSwipe thresholds decide the release,
+   * The drag past the edge moves the page, page swipe thresholds decide the release,
    * and the incoming item arrives at its fitted scale.
    * @defaultValue false
    */
@@ -323,8 +372,8 @@ export interface GestureViewerProps<ItemT> {
    */
   windowSize?: number;
   /**
-   * Horizontal visual space between pages.
-   * @remarks Page stride is `width + pageSpacing`; zoom bounds still use `width` and `height`.
+   * Visual space between pages along the paging axis.
+   * @remarks Page stride is viewer width plus spacing for horizontal paging or viewer height plus spacing for vertical paging. Zoom bounds use both viewer dimensions.
    * @defaultValue 0
    */
   pageSpacing?: number;

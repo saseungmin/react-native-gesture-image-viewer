@@ -4,19 +4,19 @@ type ComposedGesture = ReturnType<typeof Gesture.Race>;
 
 type GestureViewerGestures = {
   dismissGesture: GestureType;
-  horizontalPagingGesture: GestureType;
+  pagingGesture: GestureType;
   zoomGesture: ComposedGesture;
   zoomPinchGesture: GestureType;
 };
 
 export function composeGestureViewerGestures({
   dismissGesture,
-  horizontalPagingGesture,
+  pagingGesture,
   zoomGesture,
   zoomPinchGesture,
 }: GestureViewerGestures): ComposedGesture {
   return Gesture.Simultaneous(
     zoomPinchGesture,
-    Gesture.Race(dismissGesture, horizontalPagingGesture, zoomGesture),
+    Gesture.Race(dismissGesture, pagingGesture, zoomGesture),
   );
 }

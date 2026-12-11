@@ -1,121 +1,105 @@
 # Gesture Features
 
-`react-native-gesture-image-viewer` supports various gestures essential for viewers. Please refer to the examples below for default gesture actions.
-
-```tsx
-import { GestureViewer } from 'react-native-gesture-image-viewer';
-
-function App() {
-  return (
-    <GestureViewer
-      data={images}
-      renderItem={renderImage}
-      dismiss={{
-        enabled: true,
-        direction: 'down',
-        threshold: 80,
-        resistance: 2,
-        fadeBackdrop: true,
-      }}
-      horizontalSwipe={{
-        enabled: true,
-        distanceThresholdRatio: 0.25,
-        velocityThreshold: 800,
-      }}
-      enablePinchZoom={true}
-      enableDoubleTapZoom={true}
-      enablePanWhenZoomed={true}
-    />
-  );
-}
-```
+`react-native-gesture-image-viewer` supports page swipes, swipe to dismiss, pinch zoom, double-tap zoom, and panning while zoomed.
 
 ## Gesture Props
 
-### `dismiss`
+### `paging`
 
-Dismiss gesture options. Controls which vertical swipe direction can trigger `onDismiss`, making it useful for modal-style close gestures with backward-compatible downward dismiss by default.
-
-| Property       | Description                                                                                               | Type                 | Default |
-| :------------- | :-------------------------------------------------------------------------------------------------------- | :------------------- | :-----: |
-| `enabled`      | When `false`, dismiss gesture is disabled.                                                                | `boolean`            | `true`  |
-| `direction`    | Controls which vertical swipe direction can dismiss.                                                      | `down`, `up`, `both` | `down`  |
-| `threshold`    | `threshold` controls when `onDismiss` is called by applying a threshold value during vertical gestures.   | `number`             |  `80`   |
-| `resistance`   | `resistance` controls the range of vertical movement by applying resistance during dismiss gestures.      | `number`             |   `2`   |
-| `fadeBackdrop` | By default, the background `opacity` gradually decreases as you drag in the configured dismiss direction. | `boolean`            | `true`  |
-
-### `horizontalSwipe`
-
-Controls user-driven left/right page swipe gestures. Controller navigation and autoplay remain available when disabled.
-
-Defaults:
-
-- `enabled`: `true`
-- `distanceThresholdRatio`: `0.25` of viewer width
-- `velocityThreshold`: `800` points/sec
-
-A page commits when absolute horizontal distance is strictly greater than `width * distanceThresholdRatio`, or absolute horizontal velocity is strictly greater than `velocityThreshold`. Distance and velocity use strict `>` OR semantics. Zero and every finite non-negative value are accepted, including distance ratios greater than `1`; negative and non-finite values fall back to defaults.
-
-```tsx
-import { GestureViewer } from 'react-native-gesture-image-viewer';
-
-function App() {
-  return (
-    <GestureViewer
-      data={data}
-      renderItem={renderItem}
-      // [!code highlight:5]
-      horizontalSwipe={{
-        enabled: true,
-        distanceThresholdRatio: 0.25,
-        velocityThreshold: 800,
-      }}
-    />
-  );
-}
-```
-
-Disable only user/mouse horizontal gestures:
+Choose a paging direction. Omitting `paging` or its `direction` uses horizontal paging.
 
 ```tsx
 <GestureViewer
-  data={data}
-  renderItem={renderItem}
-  horizontalSwipe={{ enabled: false }} // [!code highlight]
+  data={images}
+  renderItem={renderImage}
+  paging={{ direction: 'vertical' }}
+  onDismiss={closeViewer}
 />
 ```
 
-Use a distance-focused configuration:
+| `paging.direction`      | Page swipe                        | Default swipe to dismiss | `dismiss.direction`                                                          |
+| ----------------------- | --------------------------------- | ------------------------ | ---------------------------------------------------------------------------- |
+| Omitted or `horizontal` | Left for next, right for previous | Down                     | Supports `down`, `up`, and `both`                                            |
+| `vertical`              | Up for next, down for previous    | Left or right            | Rejected for inferred or explicitly typed vertical mode. Ignored at runtime. |
+
+Controller navigation and autoplay follow the selected direction. Changing direction while the viewer is open cancels unfinished gestures and page transitions, then centers the last committed page.
+
+### `paging.swipe`
+
+Controls user-driven page swipes in either direction. Customize the distance or release velocity required to turn a page.
 
 ```tsx
 <GestureViewer
-  data={data}
-  renderItem={renderItem}
-  horizontalSwipe={{ distanceThresholdRatio: 0.5, velocityThreshold: 100_000 }} // [!code highlight]
+  data={images}
+  renderItem={renderImage}
+  paging={{
+    direction: 'vertical',
+    swipe: {
+      enabled: true,
+      distanceThresholdRatio: 0.15,
+      velocityThreshold: 650,
+    },
+  }}
+  onDismiss={closeViewer}
 />
 ```
 
-Use a velocity-focused configuration:
+| Property                 | Behavior                                                                                               | Default |
+| ------------------------ | ------------------------------------------------------------------------------------------------------ | ------- |
+| `enabled`                | Enables user-driven page swipes, including `edgeHandoffPaging`.                                        | `true`  |
+| `distanceThresholdRatio` | Required drag distance as a ratio of viewer width for horizontal paging or height for vertical paging. | `0.25`  |
+| `velocityThreshold`      | Required release velocity along the paging axis, in points per second.                                 | `800`   |
+
+A page commits when absolute drag distance is strictly greater than the viewer extent multiplied by `distanceThresholdRatio`, or absolute release velocity is strictly greater than `velocityThreshold`. At exactly the threshold, the page returns to its current position. A ratio of `0.15` in an 800pt-tall vertical viewer requires more than 120pt of drag, unless the velocity threshold is exceeded. Lower values make pages easier to turn. Zero and every finite non-negative value are accepted, including ratios greater than `1`. Negative and non-finite thresholds use the corresponding library defaults.
+
+Set `enabled: false` to disable user-driven paging. Controller navigation and autoplay continue, and swipe to dismiss follows its own `dismiss.enabled` setting.
 
 ```tsx
 <GestureViewer
-  data={data}
-  renderItem={renderItem}
-  horizontalSwipe={{ distanceThresholdRatio: 10, velocityThreshold: 100 }} // [!code highlight]
-/>
-```
-
-Disable user gestures while autoplay continues:
-
-```tsx
-<GestureViewer
-  data={data}
-  renderItem={renderItem}
-  horizontalSwipe={{ enabled: false }} // [!code highlight:3]
-  autoPlay={true}
+  data={images}
+  renderItem={renderImage}
+  paging={{ direction: 'vertical', swipe: { enabled: false } }}
+  autoPlay
   autoPlayInterval={1000}
 />
 ```
+
+### `horizontalSwipe`
+
+`horizontalSwipe` is deprecated in v3. Use `paging.swipe` for new code. Existing calls continue to configure horizontal paging in v3. For each field, `paging.swipe` takes precedence, followed by `horizontalSwipe`, then the library default. An omitted or `undefined` field falls back to the next source. Explicit `false` and `0` are preserved. An explicitly selected invalid threshold uses its library default. Vertical paging uses `paging.swipe` and its defaults.
+
+```tsx
+// Existing v3 usage
+horizontalSwipe={{ distanceThresholdRatio: 0.15, velocityThreshold: 650 }}
+
+// Shared API for horizontal or vertical paging
+paging={{ swipe: { distanceThresholdRatio: 0.15, velocityThreshold: 650 } }}
+```
+
+### `dismiss`
+
+Controls swipe-to-dismiss gestures. Horizontal paging defaults to downward dismissal. Vertical paging allows both left and right dismissal.
+
+| Property       | Behavior                                                             | Default |
+| -------------- | -------------------------------------------------------------------- | ------- |
+| `enabled`      | Enables swipe-to-dismiss gestures.                                   | `true`  |
+| `direction`    | In horizontal paging, selects `down`, `up`, or `both` (up and down). | `down`  |
+| `threshold`    | Drag distance in points that must be exceeded to dismiss.            | `80`    |
+| `resistance`   | Divides the drag distance used to move the content.                  | `2`     |
+| `fadeBackdrop` | Fades the backdrop as the content is dragged in a dismiss direction. | `true`  |
+
+When TypeScript infers vertical mode, or when it is explicitly typed as `GestureViewerProps<ItemT, 'vertical'>`, `dismiss.direction` cannot be specified. Explicit `<GestureViewer<ItemT>>` calls retain the broad mode type for v3 compatibility. Use `<GestureViewer<ItemT, 'vertical'>>` for the same restriction with an explicit item type. JavaScript and broadly or dynamically typed calls ignore this field in vertical mode and keep left/right dismissal. The other `dismiss` fields apply in both modes. Set `dismiss={{ enabled: false }}` to disable swipe-to-dismiss while keeping programmatic dismissal available.
+
+```tsx
+<GestureViewer
+  data={images}
+  renderItem={renderImage}
+  paging={{ direction: 'vertical' }}
+  dismiss={{ enabled: false }}
+/>
+```
+
+While zoomed, dragging pans the image. With `edgeHandoffPaging`, dragging past the image edge along the paging axis continues into a page turn. Pinch zoom and diagonal drag handling keep one-finger gestures from triggering both paging and dismissal.
 
 ### `enablePinchZoom` (default: `true`)
 

@@ -43,7 +43,14 @@ async function setup(maxZoomScale = 4, contentHeight = 852) {
     update,
     end,
     readTransform,
-    lockPaging: () => hook.result.current.horizontalPagingGesture.handlers.onStart?.({} as never),
+    lockPaging: () => {
+      const paging = hook.result.current.pagingGesture;
+      paging.handlers.onTouchesDown?.(
+        { numberOfTouches: 1 } as never,
+        { fail: jest.fn() } as never,
+      );
+      paging.handlers.onStart?.({} as never);
+    },
   };
 }
 

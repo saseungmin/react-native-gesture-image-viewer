@@ -18,7 +18,7 @@ Existing libraries often have limited customization options or performance issue
 
 ### Key Features
 
-- 🤌 **Complete Gesture Support** - Pinch zoom, double-tap zoom, swipe navigation, pan when zoomed-in, and vertical drag to dismiss
+- 🤌 **Complete Gesture Support** - Pinch zoom, double-tap zoom, horizontal or vertical swipe navigation, pan when zoomed-in, and swipe to dismiss
 - 🏎️ **High-Performance Animations** - Smooth and responsive animations at 60fps and beyond, powered by React Native Reanimated
 - 🎨 **Full Customization** - Total control over components, styles, and gesture behavior
 - 🎛️ **External Control API** - Trigger actions programmatically from buttons or other UI components

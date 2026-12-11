@@ -11,11 +11,14 @@ export type {
   GestureViewerItemDimensionsResolver,
   GestureViewerItemKey,
   GestureViewerItemKeyResolver,
+  GestureViewerPagingConfig,
+  GestureViewerPagingDirection,
   GestureViewerProps,
   GestureViewerPanInertiaConfig,
   GestureViewerRenderItemInfo,
   GestureViewerState,
   GestureViewerSingleTapEvent,
+  GestureViewerSwipeConfig,
 } from './types';
 export { useGestureViewerController } from './useGestureViewerController';
 export { useGestureViewerEvent } from './useGestureViewerEvent';

@@ -13,6 +13,7 @@ import { getWebContentProps } from './getWebContentProps';
 import type { RenderWindowSlot } from './renderWindow';
 import type {
   GestureViewerItemDimensions,
+  GestureViewerPagingDirection,
   GestureViewerProps,
   GestureViewerRenderItemInfo,
 } from './types';
@@ -23,6 +24,7 @@ type RenderWindowSlotViewProps<ItemT> = {
   height: number;
   isActive: boolean;
   pageStride: number;
+  pagingDirection: GestureViewerPagingDirection;
   renderItem: GestureViewerProps<ItemT>['renderItem'];
   setItemDimensions: (index: number, item: ItemT, dimensions: GestureViewerItemDimensions) => void;
   slot: RenderWindowSlot<ItemT>;
@@ -35,6 +37,7 @@ function RenderWindowSlotView<ItemT>({
   height,
   isActive,
   pageStride,
+  pagingDirection,
   renderItem,
   setItemDimensions,
   slot,
@@ -45,7 +48,10 @@ function RenderWindowSlotView<ItemT>({
     setItemDimensions(slot.logicalIndex, slot.item, dimensions);
   };
   const slotAnimatedStyle = useAnimatedStyle(() => ({
-    transform: [{ translateX: (slot.virtualIndex - visualPage.get()) * pageStride }],
+    transform:
+      pagingDirection === 'vertical'
+        ? [{ translateY: (slot.virtualIndex - visualPage.get()) * pageStride }]
+        : [{ translateX: (slot.virtualIndex - visualPage.get()) * pageStride }],
   }));
 
   return (
@@ -71,7 +77,10 @@ function RenderWindowSlotView<ItemT>({
   );
 }
 
-export function GestureViewer<ItemT>({
+export function GestureViewer<
+  ItemT,
+  Direction extends GestureViewerPagingDirection = GestureViewerPagingDirection,
+>({
   id = 'default',
   data,
   renderItem,
@@ -85,7 +94,7 @@ export function GestureViewer<ItemT>({
   windowSize = 3,
   enableLoop = false,
   ...props
-}: GestureViewerProps<ItemT>) {
+}: GestureViewerProps<ItemT, Direction>) {
   const { width: screenWidth, height: screenHeight } = useWindowDimensions();
 
   const width = customWidth || screenWidth;
@@ -97,7 +106,8 @@ export function GestureViewer<ItemT>({
     centerVirtualIndex,
     dismissGesture,
     handleDismiss,
-    horizontalPagingGesture,
+    pagingDirection,
+    pagingGesture,
     onWebClick,
     pageStride,
     renderWindowSlots,
@@ -120,11 +130,11 @@ export function GestureViewer<ItemT>({
   const gesture = useMemo(() => {
     return composeGestureViewerGestures({
       dismissGesture,
-      horizontalPagingGesture,
+      pagingGesture,
       zoomGesture,
       zoomPinchGesture,
     });
-  }, [dismissGesture, horizontalPagingGesture, zoomGesture, zoomPinchGesture]);
+  }, [dismissGesture, pagingGesture, zoomGesture, zoomPinchGesture]);
 
   useEffect(() => {
     registry.createManager(id);
@@ -150,6 +160,7 @@ export function GestureViewer<ItemT>({
                 isActive={slot.virtualIndex === centerVirtualIndex}
                 key={slot.slotKey}
                 pageStride={pageStride}
+                pagingDirection={pagingDirection}
                 renderItem={renderItem}
                 setItemDimensions={setItemDimensions}
                 slot={slot}

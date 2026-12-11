@@ -7,6 +7,7 @@ import {
   GestureViewer,
   type GestureViewerProps,
   type GestureViewerEdgeHandoffPagingConfig,
+  type GestureViewerPagingConfig,
   type GestureViewerPanInertiaConfig,
   type GestureViewerRenderItemInfo,
   useGestureViewerController,
@@ -59,12 +60,20 @@ function getPhotoDimensions(uri: string) {
 
 type HorizontalSwipeOptions = GestureViewerProps<string>['horizontalSwipe'];
 
-type ScenarioId = 'default' | 'disabled' | 'distance' | 'velocity' | 'disabledAutoplay';
+type ScenarioId =
+  | 'default'
+  | 'vertical'
+  | 'verticalDisabled'
+  | 'disabled'
+  | 'distance'
+  | 'velocity'
+  | 'disabledAutoplay';
 
 type Scenario = {
   label: string;
   description: string;
   horizontalSwipe?: HorizontalSwipeOptions;
+  paging?: GestureViewerPagingConfig<'vertical'>;
   autoPlay?: boolean;
   autoPlayInterval?: number;
 };
@@ -73,6 +82,16 @@ const scenarios: Record<ScenarioId, Scenario> = {
   default: {
     label: 'Default',
     description: 'Omitted horizontalSwipe prop',
+  },
+  vertical: {
+    label: 'Vertical',
+    description: 'Swipe up or down to change photos; swipe sideways to close',
+    paging: { direction: 'vertical' },
+  },
+  verticalDisabled: {
+    label: 'Vertical no drag',
+    description: 'Vertical drag disabled; controls and sideways dismiss still work',
+    paging: { direction: 'vertical', swipe: { enabled: false } },
   },
   disabled: {
     label: 'Disabled',
@@ -100,6 +119,8 @@ const scenarios: Record<ScenarioId, Scenario> = {
 
 const scenarioIds: ScenarioId[] = [
   'default',
+  'vertical',
+  'verticalDisabled',
   'disabled',
   'distance',
   'velocity',
@@ -144,6 +165,13 @@ function Example() {
 
   const insets = useSafeAreaInsets();
   const selectedScenario = scenarios[selectedScenarioId];
+  const isVertical = selectedScenario.paging?.direction === 'vertical';
+  const viewerGestureProps = selectedScenario.paging
+    ? { paging: selectedScenario.paging }
+    : {
+        horizontalSwipe: selectedScenario.horizontalSwipe,
+        dismiss: { direction: 'both' as const },
+      };
 
   const modalOpen = useCallback((index: number) => {
     setSelectedIndex(index);
@@ -197,7 +225,7 @@ function Example() {
           onPress={() => setEnableLoop(!enableLoop)}
         />
         <View style={styles.scenarioGroup}>
-          <Text style={styles.scenarioTitle}>Horizontal swipe preset</Text>
+          <Text style={styles.scenarioTitle}>Paging preset</Text>
           <View style={styles.scenarioOptions}>
             {scenarioIds.map((scenarioId) => {
               const scenario = scenarios[scenarioId];
@@ -206,6 +234,8 @@ function Example() {
               return (
                 <Pressable
                   key={scenarioId}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected }}
                   onPress={() => setSelectedScenarioId(scenarioId)}
                   style={[styles.scenarioButton, selected && styles.scenarioButtonSelected]}
                 >
@@ -227,7 +257,11 @@ function Example() {
         <View style={styles.galleryContainer}>
           {photos.map(({ uri }, index) => (
             <GestureTrigger key={uri} index={index} onPress={() => modalOpen(index)}>
-              <Pressable style={styles.thumb}>
+              <Pressable
+                accessibilityLabel={`Open photo ${index + 1}`}
+                accessibilityRole="button"
+                style={styles.thumb}
+              >
                 <Image source={{ uri }} style={styles.thumbImage} contentFit="cover" />
               </Pressable>
             </GestureTrigger>
@@ -241,7 +275,7 @@ function Example() {
         animationType="none"
       >
         <View style={{ flex: 1 }}>
-          <GestureViewer
+          <GestureViewer<string>
             panInertia={inertiaPresets[inertiaPreset]!.options}
             edgeHandoffPaging={edgeHandoffPresets[edgeHandoffPreset]!.options}
             data={photoUris}
@@ -254,12 +288,7 @@ function Example() {
             pageSpacing={16}
             getItemDimensions={getPhotoDimensions}
             renderItem={renderImage}
-            {...(selectedScenario.horizontalSwipe
-              ? { horizontalSwipe: selectedScenario.horizontalSwipe }
-              : {})}
-            dismiss={{
-              direction: 'both',
-            }}
+            {...viewerGestureProps}
             onSingleTap={() => setShowExternalUI((prev) => !prev)}
             backdropStyle={{ backgroundColor: '#181818' }}
             renderContainer={(children, helpers) => (
@@ -275,6 +304,7 @@ function Example() {
                     }}
                   >
                     <Feather.Button
+                      accessibilityLabel="Close viewer"
                       name="x"
                       size={30}
                       iconStyle={{ marginRight: 0 }}
@@ -366,8 +396,9 @@ function Example() {
                   }}
                 >
                   <Feather.Button
+                    accessibilityLabel="Previous photo"
                     backgroundColor="transparent"
-                    name="chevron-left"
+                    name={isVertical ? 'chevron-up' : 'chevron-left'}
                     size={30}
                     iconStyle={{ marginRight: 0 }}
                     color="white"
@@ -375,18 +406,25 @@ function Example() {
                   />
                   <Button title="Jump to 3" onPress={() => goToIndex(2)} />
                   <Feather.Button
+                    accessibilityLabel="Next photo"
                     backgroundColor="transparent"
-                    name="chevron-right"
+                    name={isVertical ? 'chevron-down' : 'chevron-right'}
                     size={30}
                     iconStyle={{ marginRight: 0 }}
                     color="white"
                     onPress={goToNext}
                   />
                 </View>
-                <Text style={{ textAlign: 'center', color: 'white' }}>
+                <Text
+                  accessibilityLabel={`Image ${currentIndex + 1} of ${totalCount}`}
+                  testID="viewer-page-indicator"
+                  style={{ textAlign: 'center', color: 'white' }}
+                >
                   {`${currentIndex + 1} / ${totalCount}`}
                 </Text>
-                <Text style={styles.noteText}>{photos[currentIndex]?.note}</Text>
+                <Text style={styles.noteText}>
+                  {isVertical ? selectedScenario.description : photos[currentIndex]?.note}
+                </Text>
               </View>
             </>
           )}

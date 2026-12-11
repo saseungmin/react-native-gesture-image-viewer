@@ -52,6 +52,8 @@ type HarnessProps = {
   horizontalSwipe?: GestureViewerProps<string | undefined>['horizontalSwipe'];
   initialIndex?: number;
   onSingleTap?: (event: { x: number; y: number; index: number; item: string | undefined }) => void;
+  paging?: GestureViewerProps<string | undefined>['paging'];
+  pageSpacing?: number;
   renderItem?: GestureViewerProps<string | undefined>['renderItem'];
   viewerId: string;
   windowSize?: number;
@@ -65,6 +67,8 @@ function Harness({
   horizontalSwipe,
   initialIndex = 0,
   onSingleTap,
+  paging,
+  pageSpacing,
   renderItem,
   viewerId,
   windowSize,
@@ -87,6 +91,8 @@ function Harness({
         id={viewerId}
         initialIndex={initialIndex}
         onSingleTap={onSingleTap}
+        paging={paging}
+        pageSpacing={pageSpacing}
         renderItem={
           renderItem ?? ((item, index) => <Text testID={`${viewerId}-item-${index}`}>{item}</Text>)
         }
@@ -187,6 +193,27 @@ describe('GestureViewer render-window integration', () => {
       expect(StyleSheet.flatten(slotView?.props.style)?.overflow).toBe('hidden');
     });
   });
+
+  it.each(['horizontal', 'vertical'] as const)(
+    'lays out adjacent %s pages using the viewer extent and page spacing',
+    async (direction) => {
+      const viewerId = `slot-axis-${direction}`;
+      const rendered = await render(
+        <Harness initialIndex={1} paging={{ direction }} pageSpacing={20} viewerId={viewerId} />,
+      );
+
+      await expectState(rendered, viewerId, '1/4');
+
+      const stride = (direction === 'vertical' ? 240 : 320) + 20;
+      [0, 1, 2].forEach((index) => {
+        const item = rendered.getByTestId(`${viewerId}-item-${index}`);
+        const slot = item.parent?.parent?.parent;
+        expect(StyleSheet.flatten(slot?.props.style)?.transform).toEqual([
+          { [direction === 'vertical' ? 'translateY' : 'translateX']: (index - 1) * stride },
+        ]);
+      });
+    },
+  );
 
   it('provides active state for the committed render-window slot', async () => {
     const viewerId = 'active-state';
@@ -316,71 +343,79 @@ describe('GestureViewer render-window integration', () => {
     await expectState(rendered, 'controller-jump-clear-tap', '3/4');
   });
 
-  it('keeps controller navigation available when horizontal swipe is disabled', async () => {
-    const rendered = await render(
-      <Harness
-        horizontalSwipe={{ enabled: false }}
-        initialIndex={1}
-        viewerId="controller-locked-swipe"
-      />,
-    );
+  it.each(['legacy', 'horizontal', 'vertical'] as const)(
+    'keeps controller navigation available when %s swipe is disabled',
+    async (mode) => {
+      const rendered = await render(
+        <Harness
+          horizontalSwipe={mode === 'legacy' ? { enabled: false } : undefined}
+          paging={mode === 'legacy' ? undefined : { direction: mode, swipe: { enabled: false } }}
+          initialIndex={1}
+          viewerId="controller-locked-swipe"
+        />,
+      );
 
-    await expectState(rendered, 'controller-locked-swipe', '1/4');
+      await expectState(rendered, 'controller-locked-swipe', '1/4');
 
-    await act(async () => {
-      getController().goToPrevious();
-    });
+      await act(async () => {
+        getController().goToPrevious();
+      });
 
-    await expectState(rendered, 'controller-locked-swipe', '0/4');
+      await expectState(rendered, 'controller-locked-swipe', '0/4');
 
-    await act(async () => {
-      getController().goToNext();
-    });
+      await act(async () => {
+        getController().goToNext();
+      });
 
-    await expectState(rendered, 'controller-locked-swipe', '1/4');
+      await expectState(rendered, 'controller-locked-swipe', '1/4');
 
-    await act(async () => {
-      getController().goToIndex(2, { animated: false });
-    });
+      await act(async () => {
+        getController().goToIndex(2, { animated: false });
+      });
 
-    await expectState(rendered, 'controller-locked-swipe', '2/4');
+      await expectState(rendered, 'controller-locked-swipe', '2/4');
 
-    expect(rendered.getByText('second')).toBeTruthy();
-    expect(rendered.getByText('third')).toBeTruthy();
-    expect(rendered.getByText('fourth')).toBeTruthy();
-  });
+      expect(rendered.getByText('second')).toBeTruthy();
+      expect(rendered.getByText('third')).toBeTruthy();
+      expect(rendered.getByText('fourth')).toBeTruthy();
+    },
+  );
 
-  it('keeps autoplay available when horizontal swipe is disabled', async () => {
-    jest.useFakeTimers();
+  it.each(['legacy', 'horizontal', 'vertical'] as const)(
+    'keeps autoplay available when %s swipe is disabled',
+    async (mode) => {
+      jest.useFakeTimers();
 
-    const viewerId = 'autoplay-locked-swipe';
+      const viewerId = 'autoplay-locked-swipe';
 
-    const rendered = await render(
-      <Harness
-        autoPlay
-        autoPlayInterval={1000}
-        data={['first', 'second']}
-        horizontalSwipe={{ enabled: false }}
-        renderItem={createActiveStateRenderer(viewerId)}
-        viewerId={viewerId}
-      />,
-    );
+      const rendered = await render(
+        <Harness
+          autoPlay
+          autoPlayInterval={1000}
+          data={['first', 'second']}
+          horizontalSwipe={mode === 'legacy' ? { enabled: false } : undefined}
+          paging={mode === 'legacy' ? undefined : { direction: mode, swipe: { enabled: false } }}
+          renderItem={createActiveStateRenderer(viewerId)}
+          viewerId={viewerId}
+        />,
+      );
 
-    await expectState(rendered, viewerId, '0/2');
-    expectActiveState(rendered, viewerId, 0, 'active');
+      await expectState(rendered, viewerId, '0/2');
+      expectActiveState(rendered, viewerId, 0, 'active');
 
-    await act(async () => {
-      jest.advanceTimersByTime(1000);
-    });
+      await act(async () => {
+        jest.advanceTimersByTime(1000);
+      });
 
-    await act(async () => {
-      jest.advanceTimersByTime(PAGE_TRANSITION_CONFIG.duration);
-    });
+      await act(async () => {
+        jest.advanceTimersByTime(PAGE_TRANSITION_CONFIG.duration);
+      });
 
-    await expectState(rendered, viewerId, '1/2');
-    expectActiveState(rendered, viewerId, 0, 'inactive');
-    expectActiveState(rendered, viewerId, 1, 'active');
-  });
+      await expectState(rendered, viewerId, '1/2');
+      expectActiveState(rendered, viewerId, 0, 'inactive');
+      expectActiveState(rendered, viewerId, 1, 'active');
+    },
+  );
 
   it('preserves tap events for explicit undefined items', async () => {
     const onSingleTap = jest.fn();

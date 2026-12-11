@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef } from 'react';
+import { useCallback, useLayoutEffect, useMemo, useRef } from 'react';
 import { Gesture } from 'react-native-gesture-handler';
 import {
   cancelAnimation,
@@ -7,7 +7,7 @@ import {
   withSpring,
   withTiming,
 } from 'react-native-reanimated';
-import { scheduleOnRN } from 'react-native-worklets';
+import { scheduleOnRN, scheduleOnUI } from 'react-native-worklets';
 
 import {
   EDGE_RESISTANCE,
@@ -20,6 +20,7 @@ import {
   resolveHorizontalPagingTarget,
   resolveHorizontalSwipeDirection,
 } from './gestureViewerPaging';
+import type { GestureViewerPagingDirection } from './types';
 
 type UseGestureViewerPagingOptions = {
   centerVirtualIndex: number;
@@ -28,9 +29,9 @@ type UseGestureViewerPagingOptions = {
   currentIndex: number;
   dataLength: number;
   enableLoop: boolean;
-  horizontalSwipeDistanceThresholdRatio: number;
-  horizontalSwipeEnabled: boolean;
-  horizontalSwipeVelocityThreshold: number;
+  swipeDistanceThresholdRatio: number;
+  swipeEnabled: boolean;
+  swipeVelocityThreshold: number;
   initialPage: number;
   isPinching: boolean;
   isRotated: boolean;
@@ -39,11 +40,19 @@ type UseGestureViewerPagingOptions = {
   pageStride: number;
   resetTransformImmediately: () => void;
   suppressNativeTap: SharedValue<boolean>;
-  width: number;
+  pageExtent: number;
+  pagingDirection: GestureViewerPagingDirection;
 };
 
+type TransitionVersion = Readonly<{ rn: number; ui: number }>;
+
+function matchesTransitionVersion(current: TransitionVersion, expected: TransitionVersion) {
+  'worklet';
+  return current.rn === expected.rn && current.ui === expected.ui;
+}
+
 /**
- * Owns horizontal paging shared values, transition state, and paging commands.
+ * Owns paging shared values, transition state, and paging commands.
  */
 export function useGestureViewerPaging({
   centerVirtualIndex,
@@ -52,9 +61,9 @@ export function useGestureViewerPaging({
   currentIndex,
   dataLength,
   enableLoop,
-  horizontalSwipeDistanceThresholdRatio,
-  horizontalSwipeEnabled,
-  horizontalSwipeVelocityThreshold,
+  swipeDistanceThresholdRatio,
+  swipeEnabled,
+  swipeVelocityThreshold,
   initialPage,
   isPinching,
   isRotated,
@@ -63,8 +72,10 @@ export function useGestureViewerPaging({
   pageStride,
   resetTransformImmediately,
   suppressNativeTap,
-  width,
+  pageExtent,
+  pagingDirection,
 }: UseGestureViewerPagingOptions) {
+  const isVertical = pagingDirection === 'vertical';
   const visualPage = useSharedValue(initialPage);
   const pagingStartPage = useSharedValue(initialPage);
   const pagingAnimationActive = useSharedValue(false);
@@ -74,17 +85,58 @@ export function useGestureViewerPaging({
   const edgeHandoffDistancePoints = useSharedValue(0);
   const edgeHandoffRawOffsetPages = useSharedValue(0);
   const isPageTransitioningRef = useRef(false);
+  const transitionVersion = useSharedValue<TransitionVersion>({ rn: 0, ui: 0 });
+  const rnTransitionVersion = useRef(0);
+  const activeDirection = useSharedValue(pagingDirection);
+  const pagingTouchDirection = useSharedValue<GestureViewerPagingDirection | null>(null);
+  const previousDirection = useRef(pagingDirection);
+
+  const advanceRNTransitionVersion = useCallback(() => {
+    // Reject callbacks already queued on RN before the UI runtime receives the cancellation.
+    const version = { rn: ++rnTransitionVersion.current, ui: 0 };
+    // Use the same shared-value write order as visualPage, including immediate completion on Web.
+    transitionVersion.set(version);
+    return version;
+  }, [transitionVersion]);
+
+  const advanceUITransitionVersion = useCallback(() => {
+    'worklet';
+    const current = transitionVersion.get();
+    const version = { rn: current.rn, ui: current.ui + 1 };
+    transitionVersion.set(version);
+    return version;
+  }, [transitionVersion]);
+
+  const ownsRNTransition = useCallback(
+    (version: TransitionVersion) =>
+      rnTransitionVersion.current === version.rn &&
+      matchesTransitionVersion(transitionVersion.get(), version),
+    [transitionVersion],
+  );
 
   const setPageTransitioning = useCallback(
-    (nextTransitioning: boolean) => {
+    (nextTransitioning: boolean, version?: TransitionVersion) => {
+      if (version && !ownsRNTransition(version)) {
+        return;
+      }
       isPageTransitioningRef.current = nextTransitioning;
-      pageTransitionLocked.set(nextTransitioning);
+      if (!version) {
+        pageTransitionLocked.set(nextTransitioning);
+      } else if (!nextTransitioning) {
+        // UI-started transitions already acquired the lock before notifying RN.
+        scheduleOnUI(() => {
+          'worklet';
+          if (matchesTransitionVersion(transitionVersion.get(), version)) {
+            pageTransitionLocked.set(false);
+          }
+        });
+      }
 
       if (nextTransitioning) {
         clearPendingWebSingleTap();
       }
     },
-    [clearPendingWebSingleTap, pageTransitionLocked],
+    [clearPendingWebSingleTap, ownsRNTransition, pageTransitionLocked, transitionVersion],
   );
 
   const clearPagingFlags = useCallback(() => {
@@ -95,14 +147,46 @@ export function useGestureViewerPaging({
   }, [edgeHandoffActive, edgeHandoffDistancePoints, pagingAnimationActive, pagingGestureActive]);
 
   const cancelPagingInteraction = useCallback(() => {
+    advanceRNTransitionVersion();
     clearPendingWebSingleTap();
     cancelAnimation(visualPage);
     clearPagingFlags();
     setPageTransitioning(false);
-  }, [clearPendingWebSingleTap, clearPagingFlags, setPageTransitioning, visualPage]);
+  }, [
+    advanceRNTransitionVersion,
+    clearPendingWebSingleTap,
+    clearPagingFlags,
+    setPageTransitioning,
+    visualPage,
+  ]);
+
+  useLayoutEffect(() => {
+    if (previousDirection.current === pagingDirection) {
+      return;
+    }
+
+    previousDirection.current = pagingDirection;
+    // RNGH can retain a touch that is still waiting to activate.
+    pagingTouchDirection.set(null);
+    activeDirection.set(pagingDirection);
+    cancelPagingInteraction();
+    visualPage.set(centerVirtualIndex);
+    pagingStartPage.set(centerVirtualIndex);
+    edgeHandoffRawOffsetPages.set(0);
+  }, [
+    activeDirection,
+    cancelPagingInteraction,
+    centerVirtualIndex,
+    edgeHandoffRawOffsetPages,
+    pagingDirection,
+    pagingStartPage,
+    pagingTouchDirection,
+    visualPage,
+  ]);
 
   const snapToVirtualPage = useCallback(
     (targetVirtualIndex: number) => {
+      advanceRNTransitionVersion();
       clearPendingWebSingleTap();
       cancelAnimation(visualPage);
       clearPagingFlags();
@@ -111,6 +195,7 @@ export function useGestureViewerPaging({
       setPageTransitioning(false);
     },
     [
+      advanceRNTransitionVersion,
       clearPendingWebSingleTap,
       clearPagingFlags,
       commitVirtualIndexOnly,
@@ -120,46 +205,53 @@ export function useGestureViewerPaging({
   );
 
   const completeAnimatedVirtualPage = useCallback(
-    (targetVirtualIndex: number) => {
+    (targetVirtualIndex: number, version: TransitionVersion) => {
+      if (!ownsRNTransition(version)) {
+        return;
+      }
       commitVirtualIndexOnly(targetVirtualIndex);
-      setPageTransitioning(false);
+      setPageTransitioning(false, version);
     },
-    [commitVirtualIndexOnly, setPageTransitioning],
+    [commitVirtualIndexOnly, ownsRNTransition, setPageTransitioning],
   );
 
-  const cancelAnimatedVirtualPage = useCallback(() => {
-    setPageTransitioning(false);
-  }, [setPageTransitioning]);
-
   const runPageTransition = useCallback(
-    (targetVirtualIndex: number, onComplete: (index: number) => void) => {
+    (
+      targetVirtualIndex: number,
+      onComplete: (index: number, version: TransitionVersion) => void,
+      version: TransitionVersion,
+    ) => {
       'worklet';
-
       visualPage.set(
         withTiming(targetVirtualIndex, PAGE_TRANSITION_CONFIG, (finished) => {
+          if (!matchesTransitionVersion(transitionVersion.get(), version)) {
+            return;
+          }
           pagingAnimationActive.set(false);
 
           if (finished) {
-            scheduleOnRN(onComplete, targetVirtualIndex);
+            scheduleOnRN(onComplete, targetVirtualIndex, version);
             return;
           }
 
-          scheduleOnRN(cancelAnimatedVirtualPage);
+          scheduleOnRN(setPageTransitioning, false, version);
         }),
       );
     },
-    [cancelAnimatedVirtualPage, pagingAnimationActive, visualPage],
+    [pagingAnimationActive, setPageTransitioning, transitionVersion, visualPage],
   );
 
   const animateToVirtualPage = useCallback(
     (targetVirtualIndex: number) => {
+      const version = advanceRNTransitionVersion();
       cancelAnimation(visualPage);
       clearPagingFlags();
       pagingAnimationActive.set(true);
       setPageTransitioning(true);
-      runPageTransition(targetVirtualIndex, completeAnimatedVirtualPage);
+      runPageTransition(targetVirtualIndex, completeAnimatedVirtualPage, version);
     },
     [
+      advanceRNTransitionVersion,
       clearPagingFlags,
       completeAnimatedVirtualPage,
       pagingAnimationActive,
@@ -170,53 +262,79 @@ export function useGestureViewerPaging({
   );
 
   const completeEdgeHandoffPage = useCallback(
-    (targetVirtualIndex: number) => {
+    (targetVirtualIndex: number, version: TransitionVersion) => {
+      if (!ownsRNTransition(version)) {
+        return;
+      }
       // The zoomed item is off screen by now. Reset it before the incoming item
       // becomes active so that item never inherits the outgoing zoom.
       resetTransformImmediately();
-      completeAnimatedVirtualPage(targetVirtualIndex);
+      completeAnimatedVirtualPage(targetVirtualIndex, version);
     },
-    [completeAnimatedVirtualPage, resetTransformImmediately],
+    [completeAnimatedVirtualPage, ownsRNTransition, resetTransformImmediately],
   );
 
-  const settleToCenter = useCallback(() => {
-    'worklet';
-    pagingAnimationActive.set(true);
-    visualPage.set(
-      withSpring(centerVirtualIndex, PAGE_SPRING_CONFIG, (finished) => {
-        pagingAnimationActive.set(false);
+  const settleToCenter = useCallback(
+    (lockPaging = false) => {
+      'worklet';
+      const version = advanceUITransitionVersion();
+      if (lockPaging) {
+        pageTransitionLocked.set(true);
+        scheduleOnRN(setPageTransitioning, true, version);
+      }
+      pagingAnimationActive.set(true);
+      visualPage.set(
+        withSpring(centerVirtualIndex, PAGE_SPRING_CONFIG, (finished) => {
+          if (!matchesTransitionVersion(transitionVersion.get(), version)) {
+            return;
+          }
+          pagingAnimationActive.set(false);
 
-        if (finished) {
-          scheduleOnRN(setPageTransitioning, false);
-        }
-      }),
-    );
-  }, [centerVirtualIndex, pagingAnimationActive, setPageTransitioning, visualPage]);
+          if (finished) {
+            scheduleOnRN(setPageTransitioning, false, version);
+          }
+        }),
+      );
+    },
+    [
+      advanceUITransitionVersion,
+      centerVirtualIndex,
+      pageTransitionLocked,
+      pagingAnimationActive,
+      setPageTransitioning,
+      transitionVersion,
+      visualPage,
+    ],
+  );
 
-  const canHandOffFromEdge = horizontalSwipeEnabled && dataLength > 1 && pageStride > 0;
+  const canHandOffFromEdge = swipeEnabled && dataLength > 1 && pageStride > 0;
 
   /**
    * Moves the page by the part of a zoomed drag that the item's bounds clamp away.
-   * @param distancePoints Signed drag travel in points past the edge threshold, positive toward the previous item.
-   * @param horizontal Whether the drag so far is more horizontal than vertical; a handoff only starts on one.
+   * @param distance Signed drag travel past the edge threshold, positive toward the previous item.
+   * @param pagingAxisDominant Whether the drag is dominant along the paging axis.
    */
   const updateEdgeHandoff = useCallback(
-    (distancePoints: number, horizontal: boolean) => {
+    (distance: number, pagingAxisDominant: boolean) => {
       'worklet';
-      if (!canHandOffFromEdge || pageTransitionLocked.get()) {
+      if (
+        activeDirection.get() !== pagingDirection ||
+        !canHandOffFromEdge ||
+        pageTransitionLocked.get()
+      ) {
         return;
       }
 
       if (!edgeHandoffActive.get()) {
-        if (distancePoints === 0 || !horizontal) {
+        if (distance === 0 || !pagingAxisDominant) {
           return;
         }
 
+        advanceUITransitionVersion();
         cancelAnimation(visualPage);
         pagingAnimationActive.set(false);
         const visualOffsetPages = visualPage.get() - centerVirtualIndex;
-        // A settling page can still be in the resisted region. Undo that resistance
-        // before combining the retained position with new finger travel.
+        // Undo resistance before combining the retained position with new finger travel.
         edgeHandoffRawOffsetPages.set(
           isOutsideHorizontalPageRange(visualOffsetPages, currentIndex, dataLength, enableLoop)
             ? visualOffsetPages / EDGE_RESISTANCE
@@ -225,7 +343,7 @@ export function useGestureViewerPaging({
         edgeHandoffActive.set(true);
       }
 
-      if (distancePoints === 0) {
+      if (distance === 0) {
         // Back inside the item: the pan owns the drag again.
         edgeHandoffActive.set(false);
         edgeHandoffDistancePoints.set(0);
@@ -245,10 +363,10 @@ export function useGestureViewerPaging({
         return;
       }
 
-      edgeHandoffDistancePoints.set(distancePoints);
+      edgeHandoffDistancePoints.set(distance);
       visualPage.set(
         applyHorizontalEdgeResistance(
-          centerVirtualIndex + edgeHandoffRawOffsetPages.get() - distancePoints / pageStride,
+          centerVirtualIndex - distance / pageStride + edgeHandoffRawOffsetPages.get(),
           currentIndex,
           dataLength,
           centerVirtualIndex,
@@ -258,6 +376,8 @@ export function useGestureViewerPaging({
       );
     },
     [
+      activeDirection,
+      advanceUITransitionVersion,
       canHandOffFromEdge,
       centerVirtualIndex,
       currentIndex,
@@ -267,6 +387,7 @@ export function useGestureViewerPaging({
       edgeHandoffRawOffsetPages,
       enableLoop,
       pageStride,
+      pagingDirection,
       pageTransitionLocked,
       pagingAnimationActive,
       settleToCenter,
@@ -275,38 +396,40 @@ export function useGestureViewerPaging({
   );
 
   /**
-   * Settles or commits an edge handoff with the horizontal swipe thresholds.
-   * @returns `null` when no handoff was in progress. Otherwise the horizontal velocity the item
+   * Settles or commits an edge handoff with the paging swipe thresholds.
+   * @returns `null` when no handoff was in progress. Otherwise the paging-axis velocity the item
    * may still use for momentum: `0` toward the edge or on a page turn, the release velocity when
    * flicked back into the item.
    */
   const releaseEdgeHandoff = useCallback(
     (velocityX: number, velocityY: number): number | null => {
       'worklet';
-      if (!edgeHandoffActive.get()) {
+      if (activeDirection.get() !== pagingDirection || !edgeHandoffActive.get()) {
         return null;
       }
 
-      const distancePoints = edgeHandoffDistancePoints.get();
+      const distance = edgeHandoffDistancePoints.get();
       edgeHandoffActive.set(false);
       edgeHandoffDistancePoints.set(0);
 
-      // A mostly vertical flick is a pan of the item, not a page turn.
-      const pagingVelocityX = Math.abs(velocityX) > Math.abs(velocityY) ? velocityX : 0;
+      const axisVelocity = isVertical ? velocityY : velocityX;
+      const crossAxisVelocity = isVertical ? velocityX : velocityY;
+      const pagingVelocity =
+        Math.abs(axisVelocity) > Math.abs(crossAxisVelocity) ? axisVelocity : 0;
       const direction = resolveHorizontalSwipeDirection(
-        distancePoints,
-        pagingVelocityX,
-        width,
-        horizontalSwipeDistanceThresholdRatio,
-        horizontalSwipeVelocityThreshold,
+        distance,
+        pagingVelocity,
+        pageExtent,
+        swipeDistanceThresholdRatio,
+        swipeVelocityThreshold,
       );
       // A flick back toward the item must not page the other way.
-      const towardHandoff = distancePoints > 0 ? -1 : 1;
+      const towardHandoff = distance > 0 ? -1 : 1;
 
       if (direction !== towardHandoff) {
         settleToCenter();
         // Momentum back into the item is the item's; momentum toward the edge has nowhere to go.
-        return Math.sign(velocityX) === Math.sign(distancePoints) ? 0 : velocityX;
+        return Math.sign(axisVelocity) === Math.sign(distance) ? 0 : axisVelocity;
       }
 
       const pagingTarget = resolveHorizontalPagingTarget(
@@ -323,15 +446,18 @@ export function useGestureViewerPaging({
       }
 
       const targetVirtualIndex = pagingTarget.targetVirtualIndex;
+      const version = advanceUITransitionVersion();
 
       pageTransitionLocked.set(true);
-      scheduleOnRN(setPageTransitioning, true);
+      scheduleOnRN(setPageTransitioning, true, version);
       pagingAnimationActive.set(true);
-      runPageTransition(targetVirtualIndex, completeEdgeHandoffPage);
+      runPageTransition(targetVirtualIndex, completeEdgeHandoffPage, version);
 
       return 0;
     },
     [
+      activeDirection,
+      advanceUITransitionVersion,
       centerVirtualIndex,
       completeEdgeHandoffPage,
       currentIndex,
@@ -339,85 +465,118 @@ export function useGestureViewerPaging({
       edgeHandoffActive,
       edgeHandoffDistancePoints,
       enableLoop,
-      horizontalSwipeDistanceThresholdRatio,
-      horizontalSwipeVelocityThreshold,
+      swipeDistanceThresholdRatio,
+      swipeVelocityThreshold,
+      isVertical,
       pageTransitionLocked,
       pagingAnimationActive,
+      pagingDirection,
       runPageTransition,
       setPageTransitioning,
       settleToCenter,
-      width,
+      pageExtent,
     ],
   );
 
   const cancelEdgeHandoff = useCallback(() => {
     'worklet';
-    if (!edgeHandoffActive.get()) {
+    if (activeDirection.get() !== pagingDirection || !edgeHandoffActive.get()) {
       return;
     }
 
     edgeHandoffActive.set(false);
     edgeHandoffDistancePoints.set(0);
     settleToCenter();
-  }, [edgeHandoffActive, edgeHandoffDistancePoints, settleToCenter]);
+  }, [
+    activeDirection,
+    edgeHandoffActive,
+    edgeHandoffDistancePoints,
+    pagingDirection,
+    settleToCenter,
+  ]);
 
-  const horizontalPagingGesture = useMemo(() => {
+  const pagingGesture = useMemo(() => {
     const canSwipe =
-      horizontalSwipeEnabled &&
+      swipeEnabled &&
       dataLength > 1 &&
       !isTriggerOpening &&
       !isZoomed &&
       !isRotated &&
       !isPinching &&
       pageStride > 0;
+    const ownsPagingTouch = () => {
+      'worklet';
+      return (
+        activeDirection.get() === pagingDirection && pagingTouchDirection.get() === pagingDirection
+      );
+    };
     const releasePagingForPinch = () => {
       'worklet';
       if (!pagingGestureActive.get()) {
         return;
       }
 
+      const version = advanceUITransitionVersion();
       cancelAnimation(visualPage);
       pagingAnimationActive.set(false);
       pagingGestureActive.set(false);
       pageTransitionLocked.set(false);
       visualPage.set(centerVirtualIndex);
-      scheduleOnRN(setPageTransitioning, false);
+      scheduleOnRN(setPageTransitioning, false, version);
     };
 
-    return Gesture.Pan()
+    const gesture = Gesture.Pan();
+    if (isVertical) {
+      gesture.activeOffsetY([-10, 10]).failOffsetX([-10, 10]);
+    } else {
+      gesture.activeOffsetX([-10, 10]).failOffsetY([-10, 10]);
+    }
+
+    return gesture
       .minDistance(10)
       .maxPointers(1)
       .averageTouches(true)
       .activeCursor('grabbing')
-      .activeOffsetX([-10, 10])
-      .failOffsetY([-10, 10])
       .enabled(canSwipe)
       .onTouchesDown((event, stateManager) => {
+        'worklet';
+        if (activeDirection.get() !== pagingDirection) {
+          stateManager.fail();
+          return;
+        }
         if (event.numberOfTouches > 1) {
+          pagingTouchDirection.set(null);
           suppressNativeTap.set(true);
           releasePagingForPinch();
           stateManager.fail();
+        } else if (event.numberOfTouches === 1) {
+          pagingTouchDirection.set(pagingDirection);
         }
       })
       .onStart(() => {
-        if (pageTransitionLocked.get()) {
+        'worklet';
+        if (!ownsPagingTouch() || pageTransitionLocked.get()) {
           return;
         }
 
         // Pan enters BEGAN for ordinary taps, so lock paging only after swipe activation.
+        const version = advanceUITransitionVersion();
         cancelAnimation(visualPage);
         pagingAnimationActive.set(false);
         pagingGestureActive.set(true);
+        pageTransitionLocked.set(true);
         pagingStartPage.set(visualPage.get());
         suppressNativeTap.set(true);
-        scheduleOnRN(setPageTransitioning, true);
+        scheduleOnRN(setPageTransitioning, true, version);
       })
       .onUpdate((event) => {
-        if (!pagingGestureActive.get()) {
+        'worklet';
+        if (!ownsPagingTouch() || !pagingGestureActive.get()) {
           return;
         }
 
-        const dragPageDelta = -event.translationX / pageStride;
+        const translation = isVertical ? event.translationY : event.translationX;
+        const dragPageDelta = -translation / pageStride;
         const basePage = pagingStartPage.get();
         const nextPage = applyHorizontalEdgeResistance(
           basePage + dragPageDelta,
@@ -430,23 +589,24 @@ export function useGestureViewerPaging({
 
         visualPage.set(nextPage);
       })
-      .onEnd((event) => {
-        if (!pagingGestureActive.get()) {
+      .onEnd((event, success) => {
+        'worklet';
+        if (!success || !ownsPagingTouch() || !pagingGestureActive.get()) {
           return;
         }
 
         pagingGestureActive.set(false);
 
         const direction = resolveHorizontalSwipeDirection(
-          event.translationX,
-          event.velocityX,
-          width,
-          horizontalSwipeDistanceThresholdRatio,
-          horizontalSwipeVelocityThreshold,
+          isVertical ? event.translationY : event.translationX,
+          isVertical ? event.velocityY : event.velocityX,
+          pageExtent,
+          swipeDistanceThresholdRatio,
+          swipeVelocityThreshold,
         );
 
         if (direction === 0) {
-          settleToCenter();
+          settleToCenter(true);
           return;
         }
 
@@ -459,16 +619,22 @@ export function useGestureViewerPaging({
         );
 
         if (pagingTarget.kind === 'settle') {
-          settleToCenter();
+          settleToCenter(true);
           return;
         }
 
         const targetVirtualIndex = pagingTarget.targetVirtualIndex;
+        const version = transitionVersion.get();
 
         pagingAnimationActive.set(true);
-        runPageTransition(targetVirtualIndex, completeAnimatedVirtualPage);
+        runPageTransition(targetVirtualIndex, completeAnimatedVirtualPage, version);
       })
       .onFinalize(() => {
+        'worklet';
+        if (!ownsPagingTouch()) {
+          return;
+        }
+        pagingTouchDirection.set(null);
         if (pagingAnimationActive.get()) {
           return;
         }
@@ -480,36 +646,42 @@ export function useGestureViewerPaging({
         pagingGestureActive.set(false);
 
         if (Math.abs(visualPage.get() - centerVirtualIndex) > 0.001) {
-          settleToCenter();
+          settleToCenter(true);
           return;
         }
 
-        scheduleOnRN(setPageTransitioning, false);
+        scheduleOnRN(setPageTransitioning, false, transitionVersion.get());
       });
   }, [
+    activeDirection,
+    advanceUITransitionVersion,
     centerVirtualIndex,
     completeAnimatedVirtualPage,
     currentIndex,
     dataLength,
     enableLoop,
-    horizontalSwipeDistanceThresholdRatio,
-    horizontalSwipeEnabled,
-    horizontalSwipeVelocityThreshold,
+    swipeDistanceThresholdRatio,
+    swipeEnabled,
+    swipeVelocityThreshold,
     isTriggerOpening,
     isPinching,
     isRotated,
     isZoomed,
+    isVertical,
     pageTransitionLocked,
     pageStride,
     pagingAnimationActive,
+    pagingDirection,
     pagingGestureActive,
     pagingStartPage,
+    pagingTouchDirection,
     runPageTransition,
     setPageTransitioning,
     settleToCenter,
     suppressNativeTap,
+    transitionVersion,
     visualPage,
-    width,
+    pageExtent,
   ]);
 
   return {
@@ -517,7 +689,7 @@ export function useGestureViewerPaging({
     cancelEdgeHandoff,
     cancelPagingInteraction,
     edgeHandoffActive,
-    horizontalPagingGesture,
+    pagingGesture,
     isPageTransitioningRef,
     pageTransitionLocked,
     releaseEdgeHandoff,
