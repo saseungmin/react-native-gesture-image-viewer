@@ -11,23 +11,23 @@ import {
   type GestureViewerRenderItemInfo,
   useGestureViewerController,
   useGestureViewerEvent,
-  useGestureViewerPagePosition,
+  useGestureViewerAnimatedState,
   useGestureViewerState,
 } from 'react-native-gesture-image-viewer';
 import Animated, { interpolate, useAnimatedStyle } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 /** A page indicator dot that follows the finger during a swipe. */
-function PageDot({ index }: { index: number }) {
-  const position = useGestureViewerPagePosition();
+function PageDot({ enableLoop, index }: { enableLoop: boolean; index: number }) {
+  const { pagePosition } = useGestureViewerAnimatedState();
   const style = useAnimatedStyle(() => {
+    const distance = Math.abs(pagePosition.value - index);
     // With enableLoop the position wraps, so measure the distance around the loop.
-    const distance = Math.abs(position.value - index);
-    const loopDistance = Math.min(distance, photos.length - distance);
+    const dotDistance = enableLoop ? Math.min(distance, photos.length - distance) : distance;
 
     return {
-      opacity: interpolate(loopDistance, [0, 1], [1, 0.35], 'clamp'),
-      transform: [{ scale: interpolate(loopDistance, [0, 1], [1.4, 1], 'clamp') }],
+      opacity: interpolate(dotDistance, [0, 1], [1, 0.35], 'clamp'),
+      transform: [{ scale: interpolate(dotDistance, [0, 1], [1.4, 1], 'clamp') }],
     };
   });
 
@@ -404,7 +404,7 @@ function Example() {
                 </View>
                 <View style={styles.pageDots}>
                   {photos.map((photo, index) => (
-                    <PageDot key={photo.uri} index={index} />
+                    <PageDot key={photo.uri} enableLoop={enableLoop} index={index} />
                   ))}
                 </View>
                 <Text style={{ textAlign: 'center', color: 'white' }}>

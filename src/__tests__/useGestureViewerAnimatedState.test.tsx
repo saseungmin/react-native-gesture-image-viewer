@@ -14,7 +14,7 @@ import type { DerivedValue } from 'react-native-reanimated';
 import { PAGE_TRANSITION_CONFIG } from '../gestureViewerAnimation';
 import { registry } from '../GestureViewerRegistry';
 import { useGestureViewer } from '../useGestureViewer';
-import { useGestureViewerPagePosition } from '../useGestureViewerPagePosition';
+import { useGestureViewerAnimatedState } from '../useGestureViewerAnimatedState';
 
 const WIDTH = 320;
 const DATA = ['first', 'second', 'third', 'fourth'];
@@ -52,7 +52,7 @@ function Reader({
   onPosition: (position: DerivedValue<number>) => void;
   viewerId: string;
 }) {
-  onPosition(useGestureViewerPagePosition(viewerId));
+  onPosition(useGestureViewerAnimatedState(viewerId).pagePosition);
 
   return null;
 }
@@ -64,6 +64,7 @@ async function renderViewer(
   options: {
     enableLoop?: boolean;
     initialIndex?: number;
+    mountReader?: boolean;
     mountViewer?: boolean;
     skipFirstFrame?: boolean;
   } = {},
@@ -73,9 +74,11 @@ async function renderViewer(
 
   let gesture: GestureType | null = null;
   let position: DerivedValue<number> | null = null;
-  const tree = (mountViewer: boolean) => (
+  const tree = (mountViewer: boolean, mountReader: boolean) => (
     <GestureHandlerRootView>
-      <Reader viewerId={viewerId} onPosition={(value) => (position = value)} />
+      {mountReader ? (
+        <Reader viewerId={viewerId} onPosition={(value) => (position = value)} />
+      ) : null}
       {mountViewer ? (
         <Viewer
           enableLoop={options.enableLoop}
@@ -87,15 +90,20 @@ async function renderViewer(
     </GestureHandlerRootView>
   );
 
-  const rendered = await render(tree(options.mountViewer ?? true));
+  const readerMountedFirst = options.mountReader ?? true;
+  const rendered = await render(tree(options.mountViewer ?? true, readerMountedFirst));
 
   if (!options.skipFirstFrame) {
     await nextFrame();
   }
 
   return {
+    /** Mounts the reader after the viewer, without advancing a frame. */
+    mountReader: async () => {
+      await act(async () => rendered.rerender(tree(true, true)));
+    },
     mountViewer: async () => {
-      await act(async () => rendered.rerender(tree(true)));
+      await act(async () => rendered.rerender(tree(true, readerMountedFirst)));
       await nextFrame();
     },
     get gesture() {
@@ -152,7 +160,7 @@ async function swipe(gesture: GestureType, translationX: number) {
   });
 }
 
-describe('useGestureViewerPagePosition', () => {
+describe('useGestureViewerAnimatedState pagePosition', () => {
   beforeEach(() => {
     jest.useFakeTimers();
   });
@@ -209,6 +217,17 @@ describe('useGestureViewerPagePosition', () => {
     expect(viewer.position).toBe(0);
 
     await viewer.mountViewer();
+
+    expect(viewer.position).toBe(2);
+  });
+
+  it('reads the current item on its first frame when it mounts after the viewer', async () => {
+    const viewer = await renderViewer('position-late-reader', {
+      initialIndex: 2,
+      mountReader: false,
+    });
+
+    await viewer.mountReader();
 
     expect(viewer.position).toBe(2);
   });

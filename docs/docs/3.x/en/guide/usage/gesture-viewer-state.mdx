@@ -34,27 +34,27 @@ function App() {
 | `currentIndex` | The index of the currently displayed item. | `number` |      `0`      |
 | `totalCount`   | The total number of items.                 | `number` |      `0`      |
 
-## useGestureViewerPagePosition
+## useGestureViewerAnimatedState
 
-`currentIndex` changes once a page transition commits. To move something with the finger during a swipe, such as a page indicator, read `useGestureViewerPagePosition`. It returns a read-only Reanimated shared value with the fractional index of the item in view, updated on the UI thread.
+`currentIndex` changes once a page transition commits. To move something with the finger during a swipe, such as a page indicator, read `pagePosition` from `useGestureViewerAnimatedState`. It is a read-only Reanimated shared value with the fractional index of the item in view, updated on the UI thread. The hook returns viewer values meant for worklets; `pagePosition` is the first one.
 
 ```tsx
 import Animated, { interpolate, useAnimatedStyle } from 'react-native-reanimated';
 import {
-  useGestureViewerPagePosition,
+  useGestureViewerAnimatedState,
   useGestureViewerState,
 } from 'react-native-gesture-image-viewer';
 
-function Dot({ index }: { index: number }) {
-  const position = useGestureViewerPagePosition();
+function Dot({ index, enableLoop }: { index: number; enableLoop: boolean }) {
+  const { pagePosition } = useGestureViewerAnimatedState();
   const { totalCount } = useGestureViewerState();
 
   const style = useAnimatedStyle(() => {
-    const distance = Math.abs(position.value - index);
+    const distance = Math.abs(pagePosition.value - index);
     // With enableLoop the value wraps: in 5 items, 4.9 is 0.1 away from item 0.
-    const loopDistance = Math.min(distance, totalCount - distance);
+    const dotDistance = enableLoop ? Math.min(distance, totalCount - distance) : distance;
 
-    return { opacity: interpolate(loopDistance, [0, 1], [1, 0.4], 'clamp') };
+    return { opacity: interpolate(dotDistance, [0, 1], [1, 0.4], 'clamp') };
   });
 
   return <Animated.View style={[styles.dot, style]} />;
@@ -67,7 +67,7 @@ function Dot({ index }: { index: number }) {
   - The ID of the `GestureViewer` instance.
   - Default: `"default"`
 
-### Behavior
+### `pagePosition`
 
 - `1.5` means halfway between the second and the third item. The value follows swipes, edge handoff from a zoomed item, and the page animation that follows a release or a controller call.
 - With `enableLoop`, the value wraps into `[0, totalCount)`: between the last and the first item it runs from `totalCount - 1` towards `totalCount`, then restarts at `0`.
