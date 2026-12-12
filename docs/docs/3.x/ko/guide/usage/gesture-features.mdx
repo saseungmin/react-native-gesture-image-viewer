@@ -1,121 +1,123 @@
+import { normalizeImagePath } from '@rspress/core/runtime';
+
 # 제스처 기능
 
-`react-native-gesture-image-viewer`는 뷰어에 필요한 다양한 제스처를 지원합니다. 제스처 동작의 기본값은 아래 예제를 참고해주세요.
-
-```tsx
-import { GestureViewer } from 'react-native-gesture-image-viewer';
-
-function App() {
-  return (
-    <GestureViewer
-      data={images}
-      renderItem={renderImage}
-      dismiss={{
-        enabled: true,
-        direction: 'down',
-        threshold: 80,
-        resistance: 2,
-        fadeBackdrop: true,
-      }}
-      horizontalSwipe={{
-        enabled: true,
-        distanceThresholdRatio: 0.25,
-        velocityThreshold: 800,
-      }}
-      enablePinchZoom={true}
-      enableDoubleTapZoom={true}
-      enablePanWhenZoomed={true}
-    />
-  );
-}
-```
+`react-native-gesture-image-viewer`는 페이지 넘김, 스와이프 닫기, 핀치 줌, 더블 탭 줌, 확대 상태의 팬을 지원합니다.
 
 ## Gesture Props
 
-### `dismiss`
+### `paging`
 
-어떤 수직 스와이프 방향에서 `onDismiss`를 호출할지 제어하는 제스처 옵션입니다. 기본값은 기존 동작과 동일한 아래 방향 dismiss이며, 모달 스타일 닫기 제스처에 유용합니다.
-
-| 속성           | 설명                                                                                                   | 타입                 | 기본값 |
-| :------------- | :----------------------------------------------------------------------------------------------------- | :------------------- | :----: |
-| `enabled`      | `false`일 때 dismiss 제스처가 비활성화됩니다.                                                          | `boolean`            | `true` |
-| `direction`    | dismiss를 트리거할 수직 스와이프 방향을 설정합니다.                                                    | `down`, `up`, `both` | `down` |
-| `threshold`    | `threshold`는 수직 제스처 중에 임계값을 적용하여 `onDismiss`가 호출되는 시점을 제어합니다.             | `number`             |  `80`  |
-| `resistance`   | `resistance`는 dismiss 제스처 중에 저항을 적용하여 수직 이동 범위를 제어합니다.                        | `number`             |  `2`   |
-| `fadeBackdrop` | 기본적으로 설정된 dismiss 방향으로 드래그하는 동안 배경 `opacity`가 1에서 0으로 점진적으로 감소합니다. | `boolean`            | `true` |
-
-### `horizontalSwipe`
-
-사용자가 직접 수행하는 좌우 페이지 스와이프 제스처를 제어합니다. 비활성화해도 controller 이동과 autoplay는 계속 사용할 수 있습니다.
-
-기본값:
-
-- `enabled`: `true`
-- `distanceThresholdRatio`: 뷰어 너비의 `0.25`
-- `velocityThreshold`: 초당 `800` points
-
-절대 가로 이동 거리가 `width * distanceThresholdRatio`보다 엄격히 클 때, 또는 절대 가로 속도가 `velocityThreshold`보다 엄격히 클 때 페이지가 전환됩니다. 거리와 속도는 엄격한 `>` OR 조건으로 동작합니다. `0`과 모든 유한한 0 이상의 값은 허용되며, `1`보다 큰 거리 비율도 허용됩니다. 음수와 유한하지 않은 값은 기본값으로 대체됩니다.
-
-```tsx
-import { GestureViewer } from 'react-native-gesture-image-viewer';
-
-function App() {
-  return (
-    <GestureViewer
-      data={data}
-      renderItem={renderItem}
-      // [!code highlight:5]
-      horizontalSwipe={{
-        enabled: true,
-        distanceThresholdRatio: 0.25,
-        velocityThreshold: 800,
-      }}
-    />
-  );
-}
-```
-
-사용자/마우스 가로 제스처만 비활성화합니다.
+페이지를 넘기는 방향을 선택합니다. `paging`이나 `direction`을 생략하면 가로로 넘깁니다.
 
 ```tsx
 <GestureViewer
-  data={data}
-  renderItem={renderItem}
-  horizontalSwipe={{ enabled: false }} // [!code highlight]
+  data={images}
+  renderItem={renderImage}
+  paging={{ direction: 'vertical' }}
+  onDismiss={closeViewer}
 />
 ```
 
-거리 중심 설정을 사용합니다.
+<video
+  src={normalizeImagePath('/guide/usage/vertical-paging.mp4')}
+  aria-label="iOS, Android, Web 세로 페이지 넘김 데모"
+  controls
+  playsInline
+  muted
+  preload="metadata"
+  style={{
+    display: 'block',
+    maxWidth: '100%',
+    maxHeight: 480,
+    margin: '24px auto',
+    borderRadius: 8,
+  }}
+/>
+
+| `paging.direction`     | 사진 넘기기                          | 기본 스와이프 닫기 | `dismiss.direction`                                             |
+| ---------------------- | ------------------------------------ | ------------------ | --------------------------------------------------------------- |
+| 생략 또는 `horizontal` | 왼쪽으로 다음 장, 오른쪽으로 이전 장 | 아래로 당기기      | `down`, `up`, `both` 지원                                       |
+| `vertical`             | 위로 다음 장, 아래로 이전 장         | 좌우로 밀기        | 추론되거나 명시된 세로 모드 타입에서는 오류. 런타임에서는 무시. |
+
+컨트롤러와 자동재생도 선택한 방향으로 전환됩니다. 열린 뷰어의 방향을 바꾸면 미완료 제스처와 페이지 전환을 취소하고 마지막으로 확정된 페이지를 중앙에 맞춥니다.
+
+### `paging.swipe`
+
+가로·세로 모드에서 사용자가 직접 수행하는 페이지 스와이프를 제어합니다. 사진을 넘기는 데 필요한 드래그 거리와 손을 뗄 때의 속도를 조절할 수 있습니다.
 
 ```tsx
 <GestureViewer
-  data={data}
-  renderItem={renderItem}
-  horizontalSwipe={{ distanceThresholdRatio: 0.5, velocityThreshold: 100_000 }} // [!code highlight]
+  data={images}
+  renderItem={renderImage}
+  paging={{
+    direction: 'vertical',
+    swipe: {
+      enabled: true,
+      distanceThresholdRatio: 0.15,
+      velocityThreshold: 650,
+    },
+  }}
+  onDismiss={closeViewer}
 />
 ```
 
-속도 중심 설정을 사용합니다.
+| 속성                     | 동작                                                                                                       | 기본값 |
+| ------------------------ | ---------------------------------------------------------------------------------------------------------- | ------ |
+| `enabled`                | 사용자의 페이지 스와이프와 `edgeHandoffPaging`을 활성화합니다.                                             | `true` |
+| `distanceThresholdRatio` | 페이지를 넘기는 데 필요한 거리를 가로 모드에서는 뷰어 너비, 세로 모드에서는 높이에 대한 비율로 지정합니다. | `0.25` |
+| `velocityThreshold`      | 페이지를 넘기는 데 필요한 페이징 축 방향의 손 뗄 때 속도입니다. 단위는 초당 points입니다.                  | `800`  |
+
+절대 드래그 거리가 뷰어 크기에 `distanceThresholdRatio`를 곱한 값보다 크거나, 절대 속도가 `velocityThreshold`보다 크면 페이지가 전환됩니다. 임계값과 정확히 같으면 현재 페이지로 돌아옵니다. 높이가 800pt인 세로 뷰어에서 비율 `0.15`는 120pt를 넘게 밀어야 한다는 뜻이며, 속도 기준을 넘으면 더 짧게 밀어도 전환됩니다. 값을 낮추면 더 쉽게 넘길 수 있습니다. `0`과 모든 유한한 0 이상의 값은 허용되며, `1`보다 큰 비율도 허용됩니다. 음수와 유한하지 않은 임계값은 해당 라이브러리 기본값으로 대체됩니다.
+
+`enabled: false`이면 사용자의 페이지 넘김이 꺼집니다. 컨트롤러와 자동재생은 계속 동작하며, 스와이프 닫기는 별도의 `dismiss.enabled` 설정을 따릅니다.
 
 ```tsx
 <GestureViewer
-  data={data}
-  renderItem={renderItem}
-  horizontalSwipe={{ distanceThresholdRatio: 10, velocityThreshold: 100 }} // [!code highlight]
-/>
-```
-
-사용자 제스처를 비활성화해도 autoplay는 계속 동작합니다.
-
-```tsx
-<GestureViewer
-  data={data}
-  renderItem={renderItem}
-  horizontalSwipe={{ enabled: false }} // [!code highlight:3]
-  autoPlay={true}
+  data={images}
+  renderItem={renderImage}
+  paging={{ direction: 'vertical', swipe: { enabled: false } }}
+  autoPlay
   autoPlayInterval={1000}
 />
 ```
+
+### `horizontalSwipe`
+
+`horizontalSwipe`는 v3에서 사용 중단 예정입니다. 새 코드에서는 `paging.swipe`를 사용하세요. 기존 호출은 v3 가로 모드에서 계속 사용할 수 있습니다. 각 항목은 `paging.swipe`, `horizontalSwipe`, 라이브러리 기본값 순서로 적용합니다. 생략되거나 `undefined`인 항목은 다음 설정을 사용하고, 명시한 `false`와 `0`은 유지합니다. 명시적으로 선택된 임계값이 유효하지 않으면 라이브러리 기본값을 사용합니다. 세로 모드에서는 `paging.swipe`와 그 기본값을 적용합니다.
+
+```tsx
+// 기존 v3 사용법
+horizontalSwipe={{ distanceThresholdRatio: 0.15, velocityThreshold: 650 }}
+
+// 가로·세로 공통 API
+paging={{ swipe: { distanceThresholdRatio: 0.15, velocityThreshold: 650 } }}
+```
+
+### `dismiss`
+
+스와이프 닫기를 제어합니다. 가로 모드에서는 아래로 당겨 닫고, 세로 모드에서는 좌우 어느 쪽으로 밀어도 닫힙니다.
+
+| 속성           | 동작                                                          | 기본값 |
+| -------------- | ------------------------------------------------------------- | ------ |
+| `enabled`      | 스와이프 닫기를 활성화합니다.                                 | `true` |
+| `direction`    | 가로 모드에서 `down`, `up`, `both`(위·아래)를 선택합니다.     | `down` |
+| `threshold`    | 닫기에 필요한 드래그 거리(pt)입니다. 이 값을 넘어야 닫힙니다. | `80`   |
+| `resistance`   | 드래그 중 콘텐츠 이동 거리를 나누는 저항값입니다.             | `2`    |
+| `fadeBackdrop` | 닫기 방향으로 드래그할 때 배경을 점차 투명하게 만듭니다.      | `true` |
+
+TypeScript가 세로 모드를 추론하거나 `GestureViewerProps<ItemT, 'vertical'>`로 명시한 경우에는 `dismiss.direction`을 지정하면 타입 오류가 납니다. 명시적인 `<GestureViewer<ItemT>>` 호출은 v3 호환성을 위해 모드 타입을 넓게 유지합니다. 아이템 타입을 직접 지정하면서 같은 제한을 적용하려면 `<GestureViewer<ItemT, 'vertical'>>`를 사용하세요. JavaScript 또는 모드 타입이 넓거나 동적으로 구성된 호출에서는 세로 모드일 때 이 값을 무시하고 좌우 닫기를 적용합니다. 나머지 `dismiss` 설정은 두 모드에서 모두 적용됩니다. `dismiss={{ enabled: false }}`로 스와이프 닫기를 끄더라도 코드에서 직접 닫을 수 있습니다.
+
+```tsx
+<GestureViewer
+  data={images}
+  renderItem={renderImage}
+  paging={{ direction: 'vertical' }}
+  dismiss={{ enabled: false }}
+/>
+```
+
+확대 상태의 드래그는 이미지 안에서의 이동을 우선합니다. `edgeHandoffPaging`을 켜면 페이징 축의 이미지 가장자리를 넘긴 드래그가 페이지 이동으로 이어집니다. 핀치와 대각선 드래그에서도 페이지 넘김과 닫기가 함께 실행되지 않도록 처리합니다.
 
 ### `enablePinchZoom` (기본값: `true`)
 

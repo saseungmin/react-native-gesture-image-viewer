@@ -8,6 +8,12 @@ Use `isActive` for work that should run only on the active item, such as video p
 
 Call `setItemDimensions({ width, height })` after rendered content dimensions become available. See the [item dimensions guide](/guide/usage/item-dimensions.html) for examples and call timing.
 
+### `paging`
+
+Selects the page layout and swipe direction. Use `paging={{ direction: 'vertical' }}` to swipe up for the next image, down for the previous image, and sideways to dismiss. Horizontal paging is the default. Controller navigation and autoplay follow the same axis.
+
+`paging.swipe` accepts `enabled`, `distanceThresholdRatio`, and `velocityThreshold`. See [gesture features](/guide/usage/gesture-features.html) for defaults, threshold examples, legacy `horizontalSwipe` precedence, and the mode-specific `dismiss.direction` rules.
+
 ### `panInertia` (default: `false`)
 
 Adds momentum when a zoomed pan is released. Pass `true` for defaults, or a configuration object with an explicit `enabled` field:
@@ -60,7 +66,7 @@ Rubber-banding applies to release momentum. Movement settles within the fitted c
 
 ### `edgeHandoffPaging` (default: `false`)
 
-Lets a zoomed pan continue into paging, as in the iOS Photos app. Once the zoomed item's horizontal edge reaches the viewer's edge, the rest of the same drag moves the page instead of being discarded. Pass `true` for defaults, or a configuration object with an explicit `enabled` field:
+Lets a zoomed pan continue into paging, as in the iOS Photos app. Once the zoomed item's edge along `paging.direction` reaches the viewer's edge, the rest of the same drag moves the page instead of being discarded. Pass `true` for defaults, or a configuration object with an explicit `enabled` field:
 
 ```tsx
 <GestureViewer
@@ -83,7 +89,7 @@ type GestureViewerEdgeHandoffPagingConfig = {
 // edgeHandoffPaging?: boolean | GestureViewerEdgeHandoffPagingConfig
 ```
 
-Omitting the prop, passing `false`, or setting `enabled: false` keeps the current behavior: a zoomed pan stops at the edge. `enablePanWhenZoomed` and `horizontalSwipe.enabled` must also be enabled.
+Omitting the prop, passing `false`, or setting `enabled: false` keeps the current behavior: a zoomed pan stops at the edge. `enablePanWhenZoomed` and user-driven paging must also be enabled. Paging uses `paging.swipe.enabled`, with the legacy `horizontalSwipe.enabled` fallback in horizontal mode.
 
 | Option      | Default | Behavior                                                                           |
 | ----------- | ------- | ---------------------------------------------------------------------------------- |
@@ -91,9 +97,9 @@ Omitting the prop, passing `false`, or setting `enabled: false` keeps the curren
 
 `threshold` must be finite and non-negative; invalid values fall back to the default.
 
-A handoff starts only on a drag that is more horizontal than vertical, so a vertical pan with some sideways drift keeps panning the item. Once paging starts, the item keeps its vertical position while the handoff is active. Drag back inside the item to end the handoff and resume vertical panning without lifting your finger.
+A handoff starts only when the drag is stronger along the paging axis than across it. Horizontal paging uses the left/right image edges, and vertical paging uses the top/bottom edges. During the handoff, the item keeps its position across the paging axis. Horizontal paging holds the item's vertical position, and vertical paging holds its horizontal position. Drag back inside the item to end the handoff and resume panning across that axis without lifting your finger.
 
-On release, the `horizontalSwipe` thresholds decide whether the page turns: the distance threshold is compared with the drag beyond the edge and `threshold`, and the velocity threshold with the release velocity, which counts only when the flick is more horizontal than vertical. A flick back toward the item never turns the page the other way. When the page turns, the outgoing item is reset once it is off screen and the incoming item arrives at its fitted scale; otherwise the page settles back and the item stays zoomed at its edge. The first and last items resist without `enableLoop`. A second finger or a cancelled pan settles the page back. With `panInertia`, a flick back into the item still glides it while the page settles; otherwise the item keeps no horizontal momentum when released past its edge. Handoff is not available while the item is rotated. Supply `getItemDimensions` or `setItemDimensions` so the edge is the content's own; otherwise the viewer dimensions are used.
+On release, the resolved `paging.swipe` thresholds decide whether the page turns. The distance threshold is compared with the drag beyond the edge and `threshold`, and the velocity threshold with the release velocity, which counts only when the flick is stronger along the paging axis. A flick back toward the item never turns the page the other way. When the page turns, the outgoing item is reset once it is off screen and the incoming item arrives at its fitted scale. Otherwise, the page settles back and the item stays zoomed at its edge. The first and last items resist without `enableLoop`. A second finger or a cancelled pan settles the page back. With `panInertia`, a flick back into the item still glides it while the page settles. Otherwise, the item keeps no momentum along the paging axis when released past its edge. Handoff is not available while the item is rotated. Supply `getItemDimensions` or `setItemDimensions` for the content's own bounds. The viewer dimensions provide the fallback bounds.
 
 ### `getItemDimensions`
 
@@ -143,7 +149,7 @@ function App() {
 
 ### `pageSpacing` (default: `0`) {#pagespacing}
 
-Sets horizontal visual space between pages. The page stride is `width + pageSpacing`, while zoom bounds still use `width` and `height`.
+Sets visual space between pages along `paging.direction`. The page stride is `width + pageSpacing` in horizontal mode or `height + pageSpacing` in vertical mode. Zoom bounds use both viewer dimensions.
 
 ```tsx
 import { GestureViewer } from 'react-native-gesture-image-viewer';
@@ -273,7 +279,25 @@ export type GestureViewerRenderItemInfo = {
   readonly setItemDimensions: (dimensions: GestureViewerItemDimensions) => void;
 };
 
-export interface GestureViewerProps<ItemT> {
+export type GestureViewerPagingDirection = 'horizontal' | 'vertical';
+
+export interface GestureViewerSwipeConfig {
+  enabled?: boolean;
+  distanceThresholdRatio?: number;
+  velocityThreshold?: number;
+}
+
+export interface GestureViewerPagingConfig<
+  Direction extends GestureViewerPagingDirection = GestureViewerPagingDirection,
+> {
+  direction?: Direction;
+  swipe?: GestureViewerSwipeConfig;
+}
+
+export interface GestureViewerProps<
+  ItemT,
+  Direction extends GestureViewerPagingDirection = GestureViewerPagingDirection,
+> {
   /**
    * When you want to efficiently manage multiple `GestureViewer` instances, you can use the `id` prop to use multiple `GestureViewer` components.
    * @remarks `GestureViewer` automatically removes instances from memory when components are unmounted, so no manual memory management is required.
@@ -378,7 +402,7 @@ export interface GestureViewerProps<ItemT> {
   autoPlayInterval?: number;
   /**
    * Dismiss gesture options.
-   * @remarks Useful for closing modals with configurable vertical swipe gestures.
+   * @remarks Horizontal paging uses vertical dismissal. Vertical paging uses left/right dismissal.
    */
   dismiss?: {
     /**
@@ -387,18 +411,18 @@ export interface GestureViewerProps<ItemT> {
      */
     enabled?: boolean;
     /**
-     * Controls which vertical swipe direction can trigger `onDismiss`.
-     * @remarks Use `down` for backward-compatible behavior, `up` for upward-only dismiss, or `both` for either direction.
+     * Selects a vertical dismiss direction in horizontal paging.
+     * @remarks Known vertical paging rejects this field. At runtime, vertical paging ignores it and uses left/right dismissal.
      * @defaultValue 'down'
      */
-    direction?: GestureViewerDismissDirection;
+    direction?: Direction extends 'vertical' ? never : GestureViewerDismissDirection;
     /**
-     * `threshold` controls when `onDismiss` is called by applying a threshold value during vertical gestures.
+     * Drag distance in points that must be exceeded to call `onDismiss`.
      * @defaultValue 80
      */
     threshold?: number;
     /**
-     * `resistance` controls the range of vertical movement by applying resistance during dismiss gestures.
+     * Divides the drag distance used to move content during dismissal.
      * @defaultValue 2
      */
     resistance?: number;
@@ -409,8 +433,11 @@ export interface GestureViewerProps<ItemT> {
      */
     fadeBackdrop?: boolean;
   };
+  /** Page layout and swipe settings. Defaults to horizontal paging. */
+  paging?: GestureViewerPagingConfig<Direction>;
   /**
-   * Horizontal swipe gesture options.
+   * Legacy horizontal swipe gesture options.
+   * @deprecated Use paging.swipe. Each specified paging.swipe field takes precedence in horizontal mode.
    * @remarks Controls user-driven left/right page swipe gestures. Controller navigation and autoplay remain available when disabled.
    */
   horizontalSwipe?: {
@@ -473,8 +500,8 @@ export interface GestureViewerProps<ItemT> {
         rubberBandFactor?: number;
       };
   /**
-   * Continues a zoomed pan into paging once the item reaches its horizontal edge.
-   * @remarks Requires `enablePanWhenZoomed` and `horizontalSwipe.enabled`. Pass `true` for defaults or an object with `enabled: true` to customize. The `horizontalSwipe` thresholds decide the release; the incoming item arrives at its fitted scale.
+   * Continues a zoomed pan into paging once the item reaches its edge along paging.direction.
+   * @remarks Requires `enablePanWhenZoomed` and user-driven paging. Pass `true` for defaults or an object with `enabled: true` to customize. The resolved paging.swipe thresholds decide the release; the incoming item arrives at its fitted scale.
    * @defaultValue false
    */
   edgeHandoffPaging?:
@@ -513,8 +540,8 @@ export interface GestureViewerProps<ItemT> {
    */
   windowSize?: number;
   /**
-   * Horizontal visual space between pages.
-   * @remarks Page stride is `width + pageSpacing`; zoom bounds still use `width` and `height`.
+   * Visual space between pages along paging.direction.
+   * @remarks Page stride uses width in horizontal mode and height in vertical mode, plus pageSpacing. Zoom bounds use both dimensions.
    * @defaultValue 0
    */
   pageSpacing?: number;

@@ -39,7 +39,12 @@ import {
   resolveNavigation,
   shouldRunNavigationDuringTransition,
 } from './renderWindow';
-import type { GestureViewerItemDimensions, GestureViewerProps, TriggerRect } from './types';
+import type {
+  GestureViewerItemDimensions,
+  GestureViewerPagingDirection,
+  GestureViewerProps,
+  TriggerRect,
+} from './types';
 import { useGestureViewerManagerBridge } from './useGestureViewerManagerBridge';
 import { useGestureViewerPaging } from './useGestureViewerPaging';
 import { usePanInertia } from './usePanInertia';
@@ -88,6 +93,7 @@ export const useGestureViewer = <ItemT>({
   dismiss,
   enableDoubleTapZoom = true,
   enablePinchZoom = true,
+  paging,
   horizontalSwipe,
   enablePanWhenZoomed = true,
   panInertia,
@@ -109,16 +115,21 @@ export const useGestureViewer = <ItemT>({
   const width = customWidth || screenWidth;
   const height = customHeight || screenHeight;
   const dataLength = data?.length || 0;
+  const pagingDirection: GestureViewerPagingDirection =
+    paging?.direction === 'vertical' ? 'vertical' : 'horizontal';
+  const isVerticalPaging = pagingDirection === 'vertical';
+  const pageExtent = isVerticalPaging ? height : width;
   const normalizedPageSpacing = normalizePageSpacing(pageSpacing);
-  const pageStride = getPageStride(width, normalizedPageSpacing);
+  const pageStride = getPageStride(pageExtent, normalizedPageSpacing);
   const initialCurrentIndex = clampIndex(initialIndex, dataLength);
-  const horizontalSwipeEnabled = horizontalSwipe?.enabled ?? true;
-  const horizontalSwipeDistanceThresholdRatio = normalizeHorizontalSwipeThreshold(
-    horizontalSwipe?.distanceThresholdRatio,
+  const legacySwipe = isVerticalPaging ? undefined : horizontalSwipe;
+  const swipeEnabled = paging?.swipe?.enabled ?? legacySwipe?.enabled ?? true;
+  const swipeDistanceThresholdRatio = normalizeHorizontalSwipeThreshold(
+    paging?.swipe?.distanceThresholdRatio ?? legacySwipe?.distanceThresholdRatio,
     SWIPE_THRESHOLD_RATIO,
   );
-  const horizontalSwipeVelocityThreshold = normalizeHorizontalSwipeThreshold(
-    horizontalSwipe?.velocityThreshold,
+  const swipeVelocityThreshold = normalizeHorizontalSwipeThreshold(
+    paging?.swipe?.velocityThreshold ?? legacySwipe?.velocityThreshold,
     SWIPE_VELOCITY_THRESHOLD,
   );
 
@@ -172,6 +183,11 @@ export const useGestureViewer = <ItemT>({
 
   const translateY = useSharedValue(0);
   const translateX = useSharedValue(0);
+  const dismissTranslation = isVerticalPaging ? translateX : translateY;
+  const activePagingMode = useSharedValue({ vertical: isVerticalPaging, revision: 0 });
+  const pagingModeRef = useRef({ vertical: isVerticalPaging, revision: 0 });
+  const dismissTouchRevision = useSharedValue<number | null>(null);
+  const zoomPanTouchRevision = useSharedValue<number | null>(null);
   const scale = useSharedValue(1);
   const tapZoomTarget = useSharedValue<number | null>(null);
   const rotation = useSharedValue(0);
@@ -217,6 +233,44 @@ export const useGestureViewer = <ItemT>({
   const suppressNativeTap = useSharedValue(false);
   const { clearPendingWebSingleTap, scheduleWebSingleTap } = useWebSingleTapTimer();
 
+  useLayoutEffect(() => {
+    const previousMode = pagingModeRef.current;
+    if (previousMode.vertical === isVerticalPaging) {
+      return;
+    }
+
+    const nextMode = { vertical: isVerticalPaging, revision: previousMode.revision + 1 };
+    pagingModeRef.current = nextMode;
+    clearPendingWebSingleTap();
+    scheduleOnUI(() => {
+      'worklet';
+      activePagingMode.set(nextMode);
+      stopPanInertia();
+      if (scale.get() <= 1) {
+        const previousDismissTranslation = previousMode.vertical ? translateX : translateY;
+        cancelAnimation(previousDismissTranslation);
+        previousDismissTranslation.set(0);
+      }
+    });
+  }, [
+    activePagingMode,
+    clearPendingWebSingleTap,
+    isVerticalPaging,
+    scale,
+    stopPanInertia,
+    translateX,
+    translateY,
+  ]);
+
+  const isCurrentPagingTouch = useCallback(
+    (revision: number | null) => {
+      'worklet';
+      const mode = activePagingMode.get();
+      return mode.vertical === isVerticalPaging && revision === mode.revision;
+    },
+    [activePagingMode, isVerticalPaging],
+  );
+
   const animationConfig = useMemo(
     () => ({
       duration: triggerAnimation?.duration ?? 300,
@@ -226,21 +280,15 @@ export const useGestureViewer = <ItemT>({
     [triggerAnimation?.duration, triggerAnimation?.easing, triggerAnimation?.reduceMotion],
   );
 
+  const dismissDirection = isVerticalPaging ? 'both' : (dismiss?.direction ?? 'down');
   const dismissOptions = useMemo(
     () => ({
-      direction: dismiss?.direction ?? 'down',
       enabled: dismiss?.enabled ?? true,
       fadeBackdrop: dismiss?.fadeBackdrop ?? true,
       resistance: dismiss?.resistance ?? 2,
       threshold: dismiss?.threshold ?? 80,
     }),
-    [
-      dismiss?.direction,
-      dismiss?.enabled,
-      dismiss?.threshold,
-      dismiss?.resistance,
-      dismiss?.fadeBackdrop,
-    ],
+    [dismiss?.enabled, dismiss?.threshold, dismiss?.resistance, dismiss?.fadeBackdrop],
   );
 
   const {
@@ -440,7 +488,7 @@ export const useGestureViewer = <ItemT>({
     animateToVirtualPage,
     cancelEdgeHandoff,
     edgeHandoffActive,
-    horizontalPagingGesture,
+    pagingGesture,
     isPageTransitioningRef,
     pageTransitionLocked,
     releaseEdgeHandoff,
@@ -454,18 +502,19 @@ export const useGestureViewer = <ItemT>({
     currentIndex,
     dataLength,
     enableLoop,
-    horizontalSwipeDistanceThresholdRatio,
-    horizontalSwipeEnabled,
-    horizontalSwipeVelocityThreshold,
+    swipeDistanceThresholdRatio,
+    swipeEnabled,
+    swipeVelocityThreshold,
     initialPage: initialCurrentIndex,
     isPinching,
     isRotated,
     isTriggerOpening,
     isZoomed,
+    pageExtent,
     pageStride,
+    pagingDirection,
     resetTransformImmediately: resetTransformStateImmediately,
     suppressNativeTap,
-    width,
   });
 
   const navigateToIndex = useCallback(
@@ -952,30 +1001,54 @@ export const useGestureViewer = <ItemT>({
     onDismissStart,
   ]);
 
+  const finishSwipeDismiss = useCallback(
+    (revision: number) => {
+      if (pagingModeRef.current.revision === revision) {
+        handleDismiss();
+      }
+    },
+    [handleDismiss],
+  );
+
   // Keep recognizers stable across zoom changes; choose ownership at touch-down
   // on the UI thread instead of toggling enabled mid-touch through React state.
   const dismissGesture = useMemo(() => {
     const canDismiss = !isTriggerOpening && !isPinching && dismissOptions.enabled;
     const resetDismissTranslation = () => {
       'worklet';
-      cancelAnimation(translateY);
-      translateY.set(0);
+      cancelAnimation(dismissTranslation);
+      dismissTranslation.set(0);
     };
 
-    return Gesture.Pan()
+    const pan = Gesture.Pan()
       .minDistance(10)
       .maxPointers(1)
       .averageTouches(true)
-      .activeCursor('grabbing')
-      .activeOffsetY([-10, 10])
-      .failOffsetX([-10, 10])
+      .activeCursor('grabbing');
+
+    if (isVerticalPaging) {
+      pan.activeOffsetX([-10, 10]).failOffsetY([-10, 10]);
+    } else {
+      pan.activeOffsetY([-10, 10]).failOffsetX([-10, 10]);
+    }
+
+    return pan
       .withRef(dismissGestureRef)
       .enabled(canDismiss)
       .onTouchesDown((event, stateManager) => {
+        'worklet';
+        const mode = activePagingMode.get();
+        if (mode.vertical !== isVerticalPaging) {
+          stateManager.fail();
+          return;
+        }
         if (event.numberOfTouches > 1) {
           nativeInteractionHadMultipleTouches.set(true);
           suppressNativeTap.set(true);
-          resetDismissTranslation();
+          if (dismissTouchRevision.get() === mode.revision) {
+            resetDismissTranslation();
+          }
+          dismissTouchRevision.set(null);
           stateManager.fail();
           return;
         }
@@ -986,56 +1059,79 @@ export const useGestureViewer = <ItemT>({
           stateManager.fail();
           return;
         }
+        dismissTouchRevision.set(mode.revision);
         nativeInteractionHadMultipleTouches.set(false);
       })
       .onStart(() => {
+        'worklet';
+        if (!isCurrentPagingTouch(dismissTouchRevision.get())) {
+          return;
+        }
         finishPendingZoomOut();
         suppressNativeTap.set(true);
       })
       .onUpdate((event) => {
-        if (nativeInteractionHadMultipleTouches.get() || pageTransitionLocked.get()) {
+        'worklet';
+        if (
+          !isCurrentPagingTouch(dismissTouchRevision.get()) ||
+          nativeInteractionHadMultipleTouches.get() ||
+          pageTransitionLocked.get()
+        ) {
           return;
         }
 
-        translateY.set(event.translationY / dismissOptions.resistance);
+        const translation = isVerticalPaging ? event.translationX : event.translationY;
+        dismissTranslation.set(translation / dismissOptions.resistance);
       })
-      .onEnd((event) => {
+      .onEnd((event, success) => {
+        'worklet';
+        const revision = dismissTouchRevision.get();
+        if (!success || revision === null || !isCurrentPagingTouch(revision)) {
+          return;
+        }
         if (nativeInteractionHadMultipleTouches.get() || pageTransitionLocked.get()) {
           resetDismissTranslation();
           return;
         }
 
+        const translation = isVerticalPaging ? event.translationX : event.translationY;
         if (
           canDismiss &&
-          shouldDismissByDirection(
-            event.translationY,
-            dismissOptions.threshold,
-            dismissOptions.direction,
-          )
+          shouldDismissByDirection(translation, dismissOptions.threshold, dismissDirection)
         ) {
-          scheduleOnRN(handleDismiss);
+          scheduleOnRN(finishSwipeDismiss, revision);
           return;
         }
 
-        translateY.set(withSpring(0, PAGE_SPRING_CONFIG));
+        dismissTranslation.set(withSpring(0, PAGE_SPRING_CONFIG));
       })
       .onFinalize((_event, success) => {
+        'worklet';
+        if (!isCurrentPagingTouch(dismissTouchRevision.get())) {
+          return;
+        }
+        dismissTouchRevision.set(null);
         if ((!success || nativeInteractionHadMultipleTouches.get()) && scale.get() <= 1) {
           resetDismissTranslation();
         }
       });
   }, [
-    finishPendingZoomOut,
-    tapZoomTarget,
+    activePagingMode,
+    dismissDirection,
     dismissOptions,
-    handleDismiss,
+    dismissTouchRevision,
+    dismissTranslation,
+    finishPendingZoomOut,
+    finishSwipeDismiss,
+    tapZoomTarget,
     isPinching,
     isTriggerOpening,
+    isVerticalPaging,
+    isCurrentPagingTouch,
     nativeInteractionHadMultipleTouches,
     pageTransitionLocked,
     scale,
     suppressNativeTap,
-    translateY,
   ]);
 
   const getCurrentTapTarget = useCallback((): { index: number; item: ItemT } | null => {
@@ -1369,11 +1465,17 @@ export const useGestureViewer = <ItemT>({
         .activeCursor('grabbing')
         .averageTouches(true)
         .onTouchesDown((event, stateManager) => {
+          const mode = activePagingMode.get();
+          if (mode.vertical !== isVerticalPaging) {
+            stateManager.fail();
+            return;
+          }
           stopPanInertia();
           if (event.numberOfTouches > 1) {
             cancelEdgeHandoff();
             nativeInteractionHadMultipleTouches.set(true);
             suppressNativeTap.set(true);
+            zoomPanTouchRevision.set(null);
             stateManager.fail();
             return;
           }
@@ -1384,6 +1486,7 @@ export const useGestureViewer = <ItemT>({
             stateManager.fail();
             return;
           }
+          zoomPanTouchRevision.set(mode.revision);
           nativeInteractionHadMultipleTouches.set(false);
         })
         .onBegin(() => {
@@ -1403,10 +1506,16 @@ export const useGestureViewer = <ItemT>({
           panOverflowY.set(translateY.get() - bounded.translateY);
         })
         .onStart(() => {
-          suppressNativeTap.set(true);
+          if (isCurrentPagingTouch(zoomPanTouchRevision.get())) {
+            suppressNativeTap.set(true);
+          }
         })
         .onUpdate((event) => {
-          if (nativeInteractionHadMultipleTouches.get() || pageTransitionLocked.get()) {
+          if (
+            !isCurrentPagingTouch(zoomPanTouchRevision.get()) ||
+            nativeInteractionHadMultipleTouches.get() ||
+            pageTransitionLocked.get()
+          ) {
             return;
           }
 
@@ -1425,36 +1534,57 @@ export const useGestureViewer = <ItemT>({
                 translateY: newTranslateY,
               });
 
-            translateX.set(constrainedTranslateX);
+            const alongPaging = isVerticalPaging ? translateY : translateX;
+            const acrossPaging = isVerticalPaging ? translateX : translateY;
+            alongPaging.set(isVerticalPaging ? constrainedTranslateY : constrainedTranslateX);
 
             if (edgeHandoffEnabled && rotation.get() % 360 === 0) {
               const wasHandingOff = edgeHandoffActive.get();
+              const overshoot = isVerticalPaging
+                ? newTranslateY - constrainedTranslateY
+                : newTranslateX - constrainedTranslateX;
+              const dragX = Math.abs(event.translationX);
+              const dragY = Math.abs(event.translationY);
               updateEdgeHandoff(
-                getEdgeHandoffDistance(newTranslateX - constrainedTranslateX, edgeHandoffThreshold),
-                Math.abs(event.translationX) > Math.abs(event.translationY),
+                getEdgeHandoffDistance(overshoot, edgeHandoffThreshold),
+                isVerticalPaging ? dragY > dragX : dragX > dragY,
               );
 
               if (wasHandingOff || edgeHandoffActive.get()) {
                 if (!wasHandingOff) {
-                  cancelAnimation(translateY);
+                  cancelAnimation(acrossPaging);
                 }
-                // Ignore Y movement during handoff, including the sample that ends it.
-                initialTranslateY.set(translateY.get() - event.translationY);
+                // Preserve the cross-axis position even on the sample that ends the handoff.
+                const acrossStart = isVerticalPaging ? initialTranslateX : initialTranslateY;
+                const acrossTravel = isVerticalPaging ? event.translationX : event.translationY;
+                acrossStart.set(acrossPaging.get() - acrossTravel);
                 return;
               }
             }
 
-            translateY.set(constrainedTranslateY);
+            acrossPaging.set(isVerticalPaging ? constrainedTranslateX : constrainedTranslateY);
           }
         })
         .onEnd((event, success) => {
-          if (!success || nativeInteractionHadMultipleTouches.get() || pageTransitionLocked.get()) {
+          if (
+            !success ||
+            !isCurrentPagingTouch(zoomPanTouchRevision.get()) ||
+            nativeInteractionHadMultipleTouches.get() ||
+            pageTransitionLocked.get()
+          ) {
             return;
           }
-          const itemVelocityX = releaseEdgeHandoff(event.velocityX, event.velocityY);
-          startPanInertia(itemVelocityX ?? event.velocityX, event.velocityY);
+          const itemVelocityAlongPaging = releaseEdgeHandoff(event.velocityX, event.velocityY);
+          startPanInertia(
+            isVerticalPaging ? event.velocityX : (itemVelocityAlongPaging ?? event.velocityX),
+            isVerticalPaging ? (itemVelocityAlongPaging ?? event.velocityY) : event.velocityY,
+          );
         })
         .onFinalize((_event, success) => {
+          if (!isCurrentPagingTouch(zoomPanTouchRevision.get())) {
+            return;
+          }
+          zoomPanTouchRevision.set(null);
           cancelEdgeHandoff();
           // A tap zoom owns the translations once it starts; a late pan failure
           // must not replace that animation with an overscroll return.
@@ -1476,11 +1606,14 @@ export const useGestureViewer = <ItemT>({
           }
         }),
     [
+      activePagingMode,
       tapZoomTarget,
       cancelEdgeHandoff,
       edgeHandoffActive,
       edgeHandoffEnabled,
       edgeHandoffThreshold,
+      isVerticalPaging,
+      isCurrentPagingTouch,
       releaseEdgeHandoff,
       rotation,
       updateEdgeHandoff,
@@ -1499,6 +1632,7 @@ export const useGestureViewer = <ItemT>({
       nativeInteractionHadMultipleTouches,
       pageTransitionLocked,
       suppressNativeTap,
+      zoomPanTouchRevision,
     ],
   );
 
@@ -1547,12 +1681,14 @@ export const useGestureViewer = <ItemT>({
         return { opacity: baseOpacity };
       }
 
-      const dismissDistance = getDismissDistance(translateY.get(), dismissOptions.direction);
+      const dismissDistance = getDismissDistance(dismissTranslation.get(), dismissDirection);
       const dismissOpacity = interpolate(dismissDistance, [0, 200], [1, 0], 'clamp');
 
       return { opacity: baseOpacity * dismissOpacity };
     },
-    Platform.OS === 'web' ? [dismissOptions.direction, dismissOptions.fadeBackdrop] : undefined,
+    Platform.OS === 'web'
+      ? [dismissDirection, dismissOptions.fadeBackdrop, dismissTranslation]
+      : undefined,
   );
 
   return {
@@ -1563,7 +1699,8 @@ export const useGestureViewer = <ItemT>({
     dataLength,
     dismissGesture,
     handleDismiss,
-    horizontalPagingGesture,
+    pagingDirection,
+    pagingGesture,
     isPinching,
     isRotated,
     isZoomed,

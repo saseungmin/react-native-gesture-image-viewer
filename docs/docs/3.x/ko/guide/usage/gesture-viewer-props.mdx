@@ -8,6 +8,12 @@
 
 `setItemDimensions({ width, height })`는 렌더링된 콘텐츠의 원본 크기를 알 수 있게 된 뒤 호출하세요. 예시와 호출 시점은 [콘텐츠 크기 가이드](/ko/guide/usage/item-dimensions.html)를 참고하세요.
 
+### `paging`
+
+페이지 배치와 스와이프 방향을 선택합니다. `paging={{ direction: 'vertical' }}`이면 위로 밀어 다음 장, 아래로 밀어 이전 장으로 이동하고 좌우로 밀어 닫습니다. 기본값은 가로 페이징입니다. 컨트롤러와 자동재생도 같은 축을 따릅니다.
+
+`paging.swipe`는 `enabled`, `distanceThresholdRatio`, `velocityThreshold`를 받습니다. 기본값, 감도 설정 예제, 기존 `horizontalSwipe`와의 우선순위, 모드별 `dismiss.direction` 규칙은 [제스처 기능](/ko/guide/usage/gesture-features.html)을 참고하세요.
+
 ### `panInertia` (기본값: `false`)
 
 확대한 이미지를 드래그하고 손을 떼면 관성으로 이동하다 감속합니다. 기본 설정은 `true`, 세부 설정은 `enabled`를 명시한 객체로 전달합니다.
@@ -60,7 +66,7 @@ type GestureViewerPanInertiaConfig = {
 
 ### `edgeHandoffPaging` (기본값: `false`)
 
-iOS 사진 앱처럼 확대한 이미지를 드래그하다 가장자리에 닿으면 같은 드래그로 페이지를 넘깁니다. 확대한 아이템의 가로 가장자리가 뷰어 가장자리에 닿은 뒤의 드래그는 버려지지 않고 페이지를 이동합니다. 기본 설정은 `true`, 세부 설정은 `enabled`를 명시한 객체로 전달합니다.
+iOS 사진 앱처럼 확대한 이미지를 드래그하다 가장자리에 닿으면 같은 드래그로 페이지를 넘깁니다. `paging.direction` 축의 이미지 가장자리가 뷰어 가장자리에 닿으면 이어지는 드래그가 페이지를 이동합니다. 기본 설정은 `true`, 세부 설정은 `enabled`를 명시한 객체로 전달합니다.
 
 ```tsx
 <GestureViewer
@@ -83,7 +89,7 @@ type GestureViewerEdgeHandoffPagingConfig = {
 // edgeHandoffPaging?: boolean | GestureViewerEdgeHandoffPagingConfig
 ```
 
-생략하거나 `false`, `{ enabled: false }`를 전달하면 기존처럼 확대 상태의 드래그가 가장자리에서 멈춥니다. `enablePanWhenZoomed`와 `horizontalSwipe.enabled`도 켜져 있어야 합니다.
+생략하거나 `false`, `{ enabled: false }`를 전달하면 기존처럼 확대 상태의 드래그가 가장자리에서 멈춥니다. `enablePanWhenZoomed`와 사용자 페이지 넘김도 켜져 있어야 합니다. `paging.swipe.enabled`를 사용하고, 가로 모드에서는 기존 `horizontalSwipe.enabled`를 대체 설정으로 사용합니다.
 
 | 옵션        | 기본값 | 동작                                                                          |
 | ----------- | ------ | ----------------------------------------------------------------------------- |
@@ -91,9 +97,9 @@ type GestureViewerEdgeHandoffPagingConfig = {
 
 `threshold`는 `0` 이상의 유한한 값이어야 하며, 잘못된 값은 기본값으로 대체합니다.
 
-세로보다 가로로 더 많이 움직인 드래그에서만 전환이 시작되므로, 옆으로 조금 흔들린 세로 드래그는 계속 아이템을 이동합니다. 페이지가 움직이기 시작하면 전환이 진행되는 동안 아이템의 세로 위치는 그대로 유지됩니다. 손가락을 떼지 않고 아이템 안쪽으로 다시 드래그하면 전환이 끝나고 세로 이동을 이어갈 수 있습니다.
+페이징 축 방향의 이동량이 반대 축보다 큰 드래그에서만 전환이 시작됩니다. 가로 모드는 이미지의 좌우 가장자리, 세로 모드는 위아래 가장자리를 사용합니다. 전환이 진행되는 동안 반대 축의 아이템 위치는 유지됩니다. 가로 페이징에서는 세로 위치, 세로 페이징에서는 가로 위치를 유지합니다. 손가락을 떼지 않고 아이템 안쪽으로 다시 드래그하면 전환이 끝나고 반대 축의 이동을 이어갈 수 있습니다.
 
-손을 떼면 `horizontalSwipe` 기준으로 페이지 전환 여부를 정합니다. 거리 기준은 가장자리와 `threshold`를 지난 드래그에, 속도 기준은 가로가 세로보다 빠른 플릭의 속도에만 적용합니다. 아이템 쪽으로 되돌리는 플릭은 반대 방향으로 페이지를 넘기지 않습니다. 페이지가 넘어가면 이전 아이템은 화면 밖으로 나간 뒤 초기화되고 새 아이템은 맞춤 크기로 표시됩니다. 넘어가지 않으면 페이지는 제자리로 돌아오고 아이템은 가장자리에서 확대 상태를 유지합니다. `enableLoop`가 꺼져 있으면 첫 번째와 마지막 아이템에서 저항이 적용됩니다. 두 번째 손가락이 닿거나 드래그가 취소되면 페이지는 제자리로 돌아옵니다. `panInertia`를 켜면 아이템 쪽으로 되돌리는 플릭은 페이지가 제자리로 돌아오는 동안에도 아이템을 관성으로 이동합니다. 가장자리 밖으로 손을 떼면 아이템의 가로 관성은 적용하지 않습니다. 아이템이 회전된 상태에서는 동작하지 않습니다. 실제 콘텐츠 가장자리를 사용하려면 `getItemDimensions` 또는 `setItemDimensions`로 크기를 제공하세요. 없으면 뷰어 크기를 기준으로 합니다.
+손을 떼면 적용된 `paging.swipe` 기준으로 페이지 전환 여부를 정합니다. 거리 기준은 가장자리와 `threshold`를 지난 드래그에, 속도 기준은 페이징 축의 속도가 반대 축보다 빠른 플릭의 속도에만 적용합니다. 아이템 쪽으로 되돌리는 플릭은 반대 방향으로 페이지를 넘기지 않습니다. 페이지가 넘어가면 이전 아이템은 화면 밖으로 나간 뒤 초기화되고 새 아이템은 맞춤 크기로 표시됩니다. 넘어가지 않으면 페이지는 제자리로 돌아오고 아이템은 가장자리에서 확대 상태를 유지합니다. `enableLoop`가 꺼져 있으면 첫 번째와 마지막 아이템에서 저항이 적용됩니다. 두 번째 손가락이 닿거나 드래그가 취소되면 페이지는 제자리로 돌아옵니다. `panInertia`를 켜면 아이템 쪽으로 되돌리는 플릭은 페이지가 제자리로 돌아오는 동안에도 아이템을 관성으로 이동합니다. 가장자리 밖으로 손을 떼면 아이템의 페이징 축 관성은 적용하지 않습니다. 아이템이 회전된 상태에서는 동작하지 않습니다. 실제 콘텐츠 가장자리를 사용하려면 `getItemDimensions` 또는 `setItemDimensions`로 크기를 제공하세요. 없으면 뷰어 크기를 기준으로 합니다.
 
 ### `getItemDimensions`
 
@@ -143,7 +149,7 @@ function App() {
 
 ### `pageSpacing` (기본값: `0`) {#pagespacing}
 
-페이지 사이의 가로 시각 간격을 설정합니다. 페이지 stride는 `width + pageSpacing`이며, zoom bounds는 계속 `width`와 `height`를 사용합니다.
+`paging.direction` 축의 페이지 사이 시각 간격을 설정합니다. 페이지 stride는 가로 모드에서 `width + pageSpacing`, 세로 모드에서 `height + pageSpacing`입니다. 확대 경계에는 뷰어의 너비와 높이를 모두 사용합니다.
 
 ```tsx
 import { GestureViewer } from 'react-native-gesture-image-viewer';
@@ -273,7 +279,25 @@ export type GestureViewerRenderItemInfo = {
   readonly setItemDimensions: (dimensions: GestureViewerItemDimensions) => void;
 };
 
-export interface GestureViewerProps<ItemT> {
+export type GestureViewerPagingDirection = 'horizontal' | 'vertical';
+
+export interface GestureViewerSwipeConfig {
+  enabled?: boolean;
+  distanceThresholdRatio?: number;
+  velocityThreshold?: number;
+}
+
+export interface GestureViewerPagingConfig<
+  Direction extends GestureViewerPagingDirection = GestureViewerPagingDirection,
+> {
+  direction?: Direction;
+  swipe?: GestureViewerSwipeConfig;
+}
+
+export interface GestureViewerProps<
+  ItemT,
+  Direction extends GestureViewerPagingDirection = GestureViewerPagingDirection,
+> {
   /**
    * 여러 개의 `GestureViewer` 인스턴스를 효율적으로 관리하고 싶다면 `id` prop을 사용해 각각의 `GestureViewer`를 구분할 수 있습니다.
    * @remarks `GestureViewer`는 컴포넌트가 언마운트되면 인스턴스를 메모리에서 자동으로 제거하므로 별도의 수동 메모리 관리가 필요하지 않습니다.
@@ -378,7 +402,7 @@ export interface GestureViewerProps<ItemT> {
   autoPlayInterval?: number;
   /**
    * dismiss 제스처 옵션입니다.
-   * @remarks 위/아래 방향을 선택할 수 있는 수직 스와이프 닫기 제스처에 유용합니다.
+   * @remarks 가로 페이징에서는 위아래, 세로 페이징에서는 좌우로 닫습니다.
    */
   dismiss?: {
     /**
@@ -387,18 +411,18 @@ export interface GestureViewerProps<ItemT> {
      */
     enabled?: boolean;
     /**
-     * 어떤 수직 스와이프 방향에서 `onDismiss`를 호출할지 설정합니다.
-     * @remarks 기존 동작과 호환되는 `down`, 위로만 닫는 `up`, 양방향 모두 허용하는 `both`를 사용할 수 있습니다.
+     * 가로 페이징에서 위아래 닫기 방향을 지정합니다.
+     * @remarks 가로 모드는 down, up, both를 지원합니다. 세로 모드가 추론되거나 명시되면 타입에서 제한하며, 런타임의 세로 모드는 이 값을 무시하고 좌우로 닫습니다.
      * @defaultValue 'down'
      */
-    direction?: GestureViewerDismissDirection;
+    direction?: Direction extends 'vertical' ? never : GestureViewerDismissDirection;
     /**
-     * `threshold`는 수직 제스처 중 임계값을 적용해 `onDismiss`가 호출되는 시점을 제어합니다.
+     * `onDismiss`를 호출하는 데 필요한 드래그 거리(pt)입니다.
      * @defaultValue 80
      */
     threshold?: number;
     /**
-     * `resistance`는 dismiss 제스처 중 저항을 적용해 수직 이동 범위를 제어합니다.
+     * 닫기 드래그 중 콘텐츠 이동 거리를 나누는 저항값입니다.
      * @defaultValue 2
      */
     resistance?: number;
@@ -409,8 +433,11 @@ export interface GestureViewerProps<ItemT> {
      */
     fadeBackdrop?: boolean;
   };
+  /** 페이지 배치와 스와이프 설정입니다. 기본값은 가로 페이징입니다. */
+  paging?: GestureViewerPagingConfig<Direction>;
   /**
-   * 가로 스와이프 제스처 옵션입니다.
+   * 기존 가로 스와이프 제스처 옵션입니다.
+   * @deprecated paging.swipe를 사용하세요. 가로 모드에서 각 항목은 paging.swipe가 우선합니다.
    * @remarks 사용자가 직접 수행하는 좌우 페이지 스와이프 제스처를 제어합니다. 비활성화해도 controller 이동과 autoplay는 계속 사용할 수 있습니다.
    */
   horizontalSwipe?: {
@@ -473,8 +500,8 @@ export interface GestureViewerProps<ItemT> {
         rubberBandFactor?: number;
       };
   /**
-   * 확대한 드래그가 가로 가장자리에 닿으면 이어서 페이지를 넘깁니다.
-   * @remarks `enablePanWhenZoomed`와 `horizontalSwipe.enabled`가 필요합니다. 기본 설정은 `true`, 세부 설정은 `enabled: true`를 포함한 객체로 전달합니다. 손을 뗄 때 `horizontalSwipe` 기준으로 전환 여부를 정하며, 새 아이템은 맞춤 크기로 표시됩니다.
+   * 확대한 드래그가 paging.direction 축의 가장자리에 닿으면 이어서 페이지를 넘깁니다.
+   * @remarks `enablePanWhenZoomed`와 사용자 페이지 넘김이 필요합니다. 기본 설정은 `true`, 세부 설정은 `enabled: true`를 포함한 객체로 전달합니다. 손을 뗄 때 적용된 paging.swipe 기준으로 전환 여부를 정하며, 새 아이템은 맞춤 크기로 표시됩니다.
    * @defaultValue false
    */
   edgeHandoffPaging?:
@@ -513,8 +540,8 @@ export interface GestureViewerProps<ItemT> {
    */
   windowSize?: number;
   /**
-   * 페이지 사이의 가로 시각 간격입니다.
-   * @remarks 페이지 stride는 `width + pageSpacing`이며, zoom bounds는 계속 `width`와 `height`를 사용합니다.
+   * paging.direction 축의 페이지 사이 시각 간격입니다.
+   * @remarks 페이지 stride는 가로 모드의 width 또는 세로 모드의 height에 pageSpacing을 더합니다. 확대 경계에는 너비와 높이를 모두 사용합니다.
    * @defaultValue 0
    */
   pageSpacing?: number;

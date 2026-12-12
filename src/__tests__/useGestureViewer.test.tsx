@@ -23,7 +23,7 @@ type HarnessProps = {
 const createdManagerIds = new Set<string>();
 
 function Harness({ horizontalSwipe, onGestureChange, viewerId }: HarnessProps) {
-  const { currentIndex, dataLength, horizontalPagingGesture } = useGestureViewer({
+  const { currentIndex, dataLength, pagingGesture } = useGestureViewer({
     data: ['first', 'second', 'third', 'fourth'],
     height: 240,
     horizontalSwipe,
@@ -32,11 +32,11 @@ function Harness({ horizontalSwipe, onGestureChange, viewerId }: HarnessProps) {
     width: 320,
   });
 
-  onGestureChange(horizontalPagingGesture);
+  onGestureChange(pagingGesture);
 
   return (
     <GestureHandlerRootView>
-      <GestureDetector gesture={horizontalPagingGesture}>
+      <GestureDetector gesture={pagingGesture}>
         <View testID={`${viewerId}-gesture-target`} />
       </GestureDetector>
       <Text testID={`${viewerId}-state`}>
@@ -136,6 +136,7 @@ async function fireHorizontalPan(
   event: { translationX: number; velocityX: number },
 ) {
   await act(async () => {
+    gesture.handlers.onTouchesDown?.({ numberOfTouches: 1 } as never, { fail: jest.fn() } as never);
     fireGestureHandler(gesture, [event]);
   });
 }
@@ -377,7 +378,7 @@ describe('useGestureViewer horizontal swipe options', () => {
       .find((gesture) => gesture.handlerName === 'PanGestureHandler');
 
     expect(result.current.dismissGesture.config.maxPointers).toBe(1);
-    expect(result.current.horizontalPagingGesture.config.maxPointers).toBe(1);
+    expect(result.current.pagingGesture.config.maxPointers).toBe(1);
     expect(zoomPanGesture?.config.maxPointers).toBe(1);
 
     const dismissStateManager = { fail: jest.fn() };
@@ -465,9 +466,13 @@ describe('useGestureViewer horizontal swipe options', () => {
         { numberOfTouches: 1 } as never,
         { fail: jest.fn() } as never,
       );
-      result.current.horizontalPagingGesture.handlers.onStart?.({} as never);
-      result.current.horizontalPagingGesture.handlers.onUpdate?.({ translationX: -40 } as never);
-      result.current.horizontalPagingGesture.handlers.onEnd?.(
+      result.current.pagingGesture.handlers.onTouchesDown?.(
+        { numberOfTouches: 1 } as never,
+        { fail: jest.fn() } as never,
+      );
+      result.current.pagingGesture.handlers.onStart?.({} as never);
+      result.current.pagingGesture.handlers.onUpdate?.({ translationX: -40 } as never);
+      result.current.pagingGesture.handlers.onEnd?.(
         {
           translationX: -40,
           velocityX: 0,
@@ -510,6 +515,11 @@ describe('useGestureViewer horizontal swipe options', () => {
     const dismissStateManager = { fail: jest.fn() };
 
     await act(async () => {
+      result.current.dismissGesture.handlers.onTouchesDown?.(
+        { numberOfTouches: 1 } as never,
+        dismissStateManager as never,
+      );
+      result.current.dismissGesture.handlers.onStart?.({} as never);
       result.current.dismissGesture.handlers.onUpdate?.({ translationY: 160 } as never);
       result.current.dismissGesture.handlers.onTouchesDown?.(
         { numberOfTouches: 2 } as never,
