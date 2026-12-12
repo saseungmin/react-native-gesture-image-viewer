@@ -19,33 +19,21 @@ import { normalizeImagePath } from '@rspress/core/runtime';
 />
 ```
 
-<div
+<video
+  src={normalizeImagePath('/guide/usage/vertical-paging.mp4')}
+  aria-label="iOS, Android, Web 세로 페이지 넘김 데모"
+  controls
+  playsInline
+  muted
+  preload="metadata"
   style={{
-    display: 'grid',
-    gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 180px), 1fr))',
-    gap: 16,
-    marginBlock: 24,
+    display: 'block',
+    maxWidth: '100%',
+    maxHeight: 480,
+    margin: '24px auto',
+    borderRadius: 8,
   }}
->
-  {[
-    ['iOS', 'ios'],
-    ['Android', 'android'],
-    ['Web', 'web'],
-  ].map(([label, platform]) => (
-    <figure key={platform} style={{ margin: 0 }}>
-      <video
-        src={normalizeImagePath(`/guide/usage/vertical-paging-${platform}.mp4`)}
-        aria-label={`${label} 세로 페이지 넘김 데모`}
-        controls
-        playsInline
-        muted
-        preload="metadata"
-        style={{ display: 'block', width: '100%', maxHeight: 440, borderRadius: 8 }}
-      />
-      <figcaption style={{ marginTop: 8, textAlign: 'center' }}>{label}</figcaption>
-    </figure>
-  ))}
-</div>
+/>
 
 | `paging.direction`     | 사진 넘기기                          | 기본 스와이프 닫기 | `dismiss.direction`                                             |
 | ---------------------- | ------------------------------------ | ------------------ | --------------------------------------------------------------- |
