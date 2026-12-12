@@ -1,5 +1,22 @@
 # react-native-gesture-image-viewer
 
+## 3.3.0
+
+### Minor Changes
+
+- [#228](https://github.com/saseungmin/react-native-gesture-image-viewer/pull/228) [`7edfe59`](https://github.com/saseungmin/react-native-gesture-image-viewer/commit/7edfe59ddf181d3fc2e8f9dc268ecea237d1a944) Thanks [@ItsMeJules](https://github.com/ItsMeJules)! - Add `useGestureViewerAnimatedState`, which returns viewer values for Reanimated worklets. Its first value, `pagePosition`, follows the viewer's page position continuously on the UI thread, for page indicators that move with the finger during a swipe.
+  
+  ```tsx
+  const { pagePosition } = useGestureViewerAnimatedState();
+  
+  const style = useAnimatedStyle(() => ({
+    // Without enableLoop; with it, measure the distance around the loop.
+    opacity: interpolate(Math.abs(pagePosition.value - index), [0, 1], [1, 0.4], 'clamp'),
+  }));
+  ```
+  
+  `pagePosition` is the fractional index of the item in view. With `enableLoop` it wraps into `[0, totalCount)`. Nothing is computed unless the hook is used.
+
 ## 3.2.0
 
 ### Minor Changes
