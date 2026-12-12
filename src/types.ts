@@ -1,6 +1,6 @@
 import type React from 'react';
 import type { StyleProp, ViewStyle } from 'react-native';
-import type { WithDecayConfig, WithTimingConfig } from 'react-native-reanimated';
+import type { DerivedValue, WithDecayConfig, WithTimingConfig } from 'react-native-reanimated';
 
 // Select individual fields across Reanimated's decay union without exposing
 // velocity, clamp, reduceMotion, or future upstream options in our public API.
@@ -493,6 +493,40 @@ export type GestureViewerState = {
    * ```
    */
   readonly totalCount: number;
+};
+
+/**
+ * Viewer values for Reanimated worklets, updated on the UI thread.
+ * Returned by `useGestureViewerAnimatedState`.
+ */
+export type GestureViewerAnimatedState = {
+  /**
+   * The fractional index of the item in view: `1.5` is halfway between the second and third items.
+   *
+   * @remarks
+   * - Unlike `currentIndex`, which only changes once a page transition commits, this value moves
+   *   with the finger during a swipe, an edge handoff and the settle or page animation that follows.
+   * - With `enableLoop`, the value wraps into `[0, totalCount)`: between the last and the first
+   *   item it runs from `totalCount - 1` towards `totalCount` and then restarts at `0`.
+   * - Without `enableLoop` the value is not clamped. It can go slightly below `0` or above
+   *   `totalCount - 1` while the edge resistance gives at the first or last item.
+   * - It is `0` while no viewer with this `id` is mounted. A reader that mounts in the same
+   *   render as the viewer reads `0` for its first frame and the viewer's position from the next one.
+   *
+   * @example
+   * ```tsx
+   * const { pagePosition } = useGestureViewerAnimatedState();
+   *
+   * const style = useAnimatedStyle(() => {
+   *   const distance = Math.abs(pagePosition.value - index);
+   *   // With enableLoop, 4.9 is 0.1 away from item 0 in 5 items.
+   *   const dotDistance = enableLoop ? Math.min(distance, totalCount - distance) : distance;
+   *
+   *   return { opacity: interpolate(dotDistance, [0, 1], [1, 0.4], 'clamp') };
+   * });
+   * ```
+   */
+  readonly pagePosition: DerivedValue<number>;
 };
 
 export type GestureViewerEventType = 'zoomChange' | 'rotationChange' | 'tap';

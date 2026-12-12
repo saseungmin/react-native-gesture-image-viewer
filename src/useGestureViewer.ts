@@ -557,7 +557,9 @@ export const useGestureViewer = <ItemT>({
     contentHeight,
     contentWidth,
     currentIndexRef,
+    dataLength,
     dataLengthRef,
+    enableLoop,
     goToIndex: navigateToIndex,
     goToNext: navigateToNext,
     goToPrevious: navigateToPrevious,
@@ -571,6 +573,7 @@ export const useGestureViewer = <ItemT>({
     scale,
     translateX,
     translateY,
+    visualPage,
     width,
   });
 

@@ -20,6 +20,15 @@ export type GestureViewerNavigationAdapter = {
 
 export type GestureViewerStateReader = () => GestureViewerState;
 
+/**
+ * What a page position reader needs: the viewer's virtual page and how to map it back to an item.
+ */
+export type GestureViewerPagePositionSource = {
+  enableLoop: boolean;
+  totalCount: number;
+  visualPage: SharedValue<number>;
+};
+
 type ZoomSharedValuesOptions = {
   scale: SharedValue<number>;
   translateX: SharedValue<number>;
@@ -52,6 +61,9 @@ class GestureViewerManager {
   private translateY: SharedValue<number> | null = null;
   private contentWidth: SharedValue<number> | null = null;
   private contentHeight: SharedValue<number> | null = null;
+
+  private pagePositionSource: GestureViewerPagePositionSource | null = null;
+  private pagePositionSourceSubscribers = new Set<() => void>();
 
   private listeners = new Set<(state: GestureViewerState) => void>();
   private eventListeners = new Map<GestureViewerEventType, Set<(data: any) => void>>();
@@ -148,6 +160,23 @@ class GestureViewerManager {
   emitTap = (data: GestureViewerEventData['tap']) => {
     this.emitEvent('tap', data);
   };
+
+  setPagePositionSource(source: GestureViewerPagePositionSource | null) {
+    this.pagePositionSource = source;
+    this.pagePositionSourceSubscribers.forEach((subscriber) => subscriber());
+  }
+
+  getPagePositionSource(): GestureViewerPagePositionSource | null {
+    return this.pagePositionSource;
+  }
+
+  subscribeToPagePositionSource(subscriber: () => void) {
+    this.pagePositionSourceSubscribers.add(subscriber);
+
+    return () => {
+      this.pagePositionSourceSubscribers.delete(subscriber);
+    };
+  }
 
   getState(): GestureViewerState {
     return this.stateReader();
@@ -337,6 +366,8 @@ class GestureViewerManager {
     this.contentHeight = null;
     this.eventListeners.clear();
     this.eventListenerPresenceSubscribers.clear();
+    this.pagePositionSource = null;
+    this.pagePositionSourceSubscribers.clear();
   }
 
   private clampZoomTranslationToBounds = ({
