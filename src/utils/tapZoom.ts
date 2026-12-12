@@ -53,6 +53,7 @@ export const applyTapZoomAtPoint = ({
   translateX,
   translateY,
   tapZoomTarget,
+  pinchResetPending,
 }: {
   x: number;
   y: number;
@@ -65,6 +66,7 @@ export const applyTapZoomAtPoint = ({
   translateX: SharedValue<number>;
   translateY: SharedValue<number>;
   tapZoomTarget?: SharedValue<number | null>;
+  pinchResetPending?: SharedValue<boolean>;
 }) => {
   'worklet';
 
@@ -73,7 +75,7 @@ export const applyTapZoomAtPoint = ({
     contentWidth,
     height,
     maxZoomScale,
-    scale: scale.get(),
+    scale: pinchResetPending?.get() ? 1 : scale.get(),
     width,
     x,
     y,
