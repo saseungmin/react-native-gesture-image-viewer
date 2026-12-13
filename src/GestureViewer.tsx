@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from 'react';
+import { memo, useEffect, useMemo } from 'react';
 import { StyleSheet, useWindowDimensions, View, type ViewStyle } from 'react-native';
 import { GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
 import Animated, {
@@ -10,7 +10,6 @@ import Animated, {
 import { composeGestureViewerGestures } from './gestureViewerGestures';
 import { registry } from './GestureViewerRegistry';
 import { getWebContentProps } from './getWebContentProps';
-import type { RenderWindowSlot } from './renderWindow';
 import type {
   GestureViewerItemDimensions,
   GestureViewerProps,
@@ -22,30 +21,34 @@ type RenderWindowSlotViewProps<ItemT> = {
   animatedStyle: AnimatedStyle<ViewStyle>;
   height: number;
   isActive: boolean;
+  item: ItemT;
+  logicalIndex: number;
   pageStride: number;
   renderItem: GestureViewerProps<ItemT>['renderItem'];
   setItemDimensions: (index: number, item: ItemT, dimensions: GestureViewerItemDimensions) => void;
-  slot: RenderWindowSlot<ItemT>;
+  virtualIndex: number;
   visualPage: SharedValue<number>;
   width: number;
 };
 
-function RenderWindowSlotView<ItemT>({
+function RenderWindowSlotViewComponent<ItemT>({
   animatedStyle,
   height,
   isActive,
+  item,
+  logicalIndex,
   pageStride,
   renderItem,
   setItemDimensions,
-  slot,
+  virtualIndex,
   visualPage,
   width,
 }: RenderWindowSlotViewProps<ItemT>) {
   const registerItemDimensions = (dimensions: GestureViewerItemDimensions) => {
-    setItemDimensions(slot.logicalIndex, slot.item, dimensions);
+    setItemDimensions(logicalIndex, item, dimensions);
   };
   const slotAnimatedStyle = useAnimatedStyle(() => ({
-    transform: [{ translateX: (slot.virtualIndex - visualPage.get()) * pageStride }],
+    transform: [{ translateX: (virtualIndex - visualPage.get()) * pageStride }],
   }));
 
   return (
@@ -61,7 +64,7 @@ function RenderWindowSlotView<ItemT>({
     >
       <Animated.View style={[styles.page, isActive && animatedStyle]}>
         <View style={[styles.item, { height, width }]}>
-          {renderItem(slot.item, slot.logicalIndex, {
+          {renderItem(item, logicalIndex, {
             isActive,
             setItemDimensions: registerItemDimensions,
           } satisfies GestureViewerRenderItemInfo)}
@@ -70,6 +73,12 @@ function RenderWindowSlotView<ItemT>({
     </Animated.View>
   );
 }
+
+// Viewer state that does not reach a slot's props, such as pinch or zoom state, must not
+// rerun `renderItem` for every slot in the window.
+const RenderWindowSlotView = memo(
+  RenderWindowSlotViewComponent,
+) as typeof RenderWindowSlotViewComponent;
 
 export function GestureViewer<ItemT>({
   id = 'default',
@@ -148,11 +157,13 @@ export function GestureViewer<ItemT>({
                 animatedStyle={animatedStyle}
                 height={height}
                 isActive={slot.virtualIndex === centerVirtualIndex}
+                item={slot.item}
                 key={slot.slotKey}
+                logicalIndex={slot.logicalIndex}
                 pageStride={pageStride}
                 renderItem={renderItem}
                 setItemDimensions={setItemDimensions}
-                slot={slot}
+                virtualIndex={slot.virtualIndex}
                 visualPage={visualPage}
                 width={width}
               />
