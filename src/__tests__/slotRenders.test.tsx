@@ -105,17 +105,21 @@ describe('render window slots', () => {
     expect(renderItem).not.toHaveBeenCalled();
   });
 
-  it('still updates isActive on the slots that change on a page turn', async () => {
-    const renderItem: RenderItem = (item, index, { isActive }) => (
-      <Text testID={`item-${index}`}>{isActive ? `${item} active` : item}</Text>
+  it('reruns only the slots whose isActive changes on a page turn', async () => {
+    const renderItem = jest.fn<ReturnType<RenderItem>, Parameters<RenderItem>>(
+      (item, index, { isActive }) => (
+        <Text testID={`item-${index}`}>{isActive ? `${item} active` : item}</Text>
+      ),
     );
     await renderViewer(renderItem);
 
     expect(screen.getByTestId('item-2')).toHaveTextContent('third active');
 
+    renderItem.mockClear();
     await act(async () => registry.getManager(VIEWER_ID)?.goToNext());
     await nextFrame(PAGE_TRANSITION_CONFIG.duration + 50);
 
+    expect(renderItem.mock.calls.map(([, index]) => index).sort()).toEqual([2, 3]);
     expect(screen.getByTestId('item-2')).toHaveTextContent('third');
     expect(screen.getByTestId('item-3')).toHaveTextContent('fourth active');
   });

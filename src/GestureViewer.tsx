@@ -76,6 +76,7 @@ function RenderWindowSlotViewComponent<ItemT>({
 
 // Viewer state that does not reach a slot's props, such as pinch or zoom state, must not
 // rerun `renderItem` for every slot in the window.
+// `memo` drops the `ItemT` generic, so the cast restores the component's generic signature.
 const RenderWindowSlotView = memo(
   RenderWindowSlotViewComponent,
 ) as typeof RenderWindowSlotViewComponent;
