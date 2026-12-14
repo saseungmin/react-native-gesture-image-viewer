@@ -8,13 +8,18 @@ import { registry } from '../GestureViewerRegistry';
 import type { GestureViewerProps } from '../types';
 
 let pinchGesture: GestureType | null = null;
+let zoomGesture: { toGestureArray: () => GestureType[] } | null = null;
 
 jest.mock('../gestureViewerGestures', () => {
   const actual = jest.requireActual('../gestureViewerGestures');
 
   return {
-    composeGestureViewerGestures: (gestures: { zoomPinchGesture: GestureType }) => {
+    composeGestureViewerGestures: (gestures: {
+      zoomGesture: { toGestureArray: () => GestureType[] };
+      zoomPinchGesture: GestureType;
+    }) => {
       pinchGesture = gestures.zoomPinchGesture;
+      zoomGesture = gestures.zoomGesture;
       return actual.composeGestureViewerGestures(gestures);
     },
   };
@@ -79,6 +84,17 @@ async function pinchToZoom() {
   await nextFrame(400);
 }
 
+/** Double-taps the center of the viewer, as the gesture handler calls it. */
+async function doubleTapToZoom() {
+  const doubleTap = zoomGesture
+    ?.toGestureArray()
+    .find((gesture) => gesture.config.numberOfTaps === 2);
+  if (!doubleTap) throw new Error('Double-tap gesture was not captured');
+
+  await act(async () => doubleTap.handlers.onEnd?.({ x: 160, y: 120 } as never, true));
+  await nextFrame(400);
+}
+
 describe('render window slots', () => {
   beforeEach(() => {
     // The worklets mock runs scheduleOnRN callbacks in a microtask, so it must stay real for
@@ -90,6 +106,7 @@ describe('render window slots', () => {
     await cleanup();
     registry.deleteManager(VIEWER_ID);
     pinchGesture = null;
+    zoomGesture = null;
     jest.useRealTimers();
   });
 
@@ -102,6 +119,23 @@ describe('render window slots', () => {
 
     await pinchToZoom();
 
+    expect(renderItem).not.toHaveBeenCalled();
+  });
+
+  it('does not rerun renderItem for any slot when a double tap zooms in', async () => {
+    const renderItem = jest.fn<ReturnType<RenderItem>, Parameters<RenderItem>>((item) => (
+      <Text>{item}</Text>
+    ));
+    await renderViewer(renderItem);
+    const scales: number[] = [];
+    registry
+      .getManager(VIEWER_ID)
+      ?.addEventListener('zoomChange', ({ scale }) => scales.push(scale));
+    renderItem.mockClear();
+
+    await doubleTapToZoom();
+
+    expect(scales.at(-1)).toBeGreaterThan(1);
     expect(renderItem).not.toHaveBeenCalled();
   });
 
