@@ -48,7 +48,7 @@
   },
   "overrides": [
     {
-      "files": ["src/__tests__/*.test.ts", "src/__tests__/*.test.tsx"],
+      "files": ["jest-setup.js", "src/__tests__/*.test.ts", "src/__tests__/*.test.tsx"],
       "env": {
         "jest": true
       }

@@ -1,5 +1,5 @@
-import type { SharedValue } from 'react-native-reanimated';
 import { cancelAnimation, Easing, withTiming } from 'react-native-reanimated';
+import type { SharedValue } from 'react-native-reanimated';
 
 import { clampTranslationToBounds } from '.';
 

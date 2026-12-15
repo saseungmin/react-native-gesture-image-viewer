@@ -28,7 +28,11 @@ export type NavigationOptions = {
   animated?: boolean;
 };
 
-const positiveModulo = (value: number, divisor: number) => ((value % divisor) + divisor) % divisor;
+function positiveModulo(value: number, divisor: number) {
+  'worklet';
+
+  return ((value % divisor) + divisor) % divisor;
+}
 
 const getStepTargetIndex = (
   currentIndex: number,
@@ -116,6 +120,24 @@ export function getLogicalIndex(
   }
 
   return Math.trunc(virtualIndex);
+}
+
+/**
+ * Maps a fractional virtual page to a fractional item index, wrapping across the loop seam.
+ * Without a loop the value is not clamped, so it follows the edge resistance past the ends.
+ */
+export function getLogicalPagePosition(
+  virtualPage: number,
+  dataLength: number,
+  enableLoop: boolean,
+): number {
+  'worklet';
+
+  if (dataLength <= 0) {
+    return 0;
+  }
+
+  return enableLoop ? positiveModulo(virtualPage, dataLength) : virtualPage;
 }
 
 export function getVirtualIndexForLogicalIndex(

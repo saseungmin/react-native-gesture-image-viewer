@@ -33,3 +33,44 @@ function App() {
 | :------------- | :---------------------------------------- | :------- | :----: |
 | `currentIndex` | 현재 표시되고 있는 아이템의 인덱스입니다. | `number` |  `0`   |
 | `totalCount`   | 전체 아이템의 개수입니다.                 | `number` |  `0`   |
+
+## useGestureViewerAnimatedState
+
+`currentIndex`는 페이지 전환이 확정된 뒤에 바뀝니다. 페이지 인디케이터처럼 스와이프하는 동안 손가락을 따라 움직여야 하는 UI에는 `useGestureViewerAnimatedState`의 `pagePosition`을 사용하세요. 현재 보이는 아이템의 소수 인덱스를 담은 읽기 전용 Reanimated shared value이며, UI 스레드에서 갱신됩니다. 이 훅은 worklet에서 사용할 뷰어 값을 반환하며, `pagePosition`이 첫 번째 값입니다.
+
+```tsx
+import Animated, { interpolate, useAnimatedStyle } from 'react-native-reanimated';
+import {
+  useGestureViewerAnimatedState,
+  useGestureViewerState,
+} from 'react-native-gesture-image-viewer';
+
+function Dot({ index, enableLoop }: { index: number; enableLoop: boolean }) {
+  const { pagePosition } = useGestureViewerAnimatedState();
+  const { totalCount } = useGestureViewerState();
+
+  const style = useAnimatedStyle(() => {
+    const distance = Math.abs(pagePosition.value - index);
+    // With enableLoop the value wraps: in 5 items, 4.9 is 0.1 away from item 0.
+    const dotDistance = enableLoop ? Math.min(distance, totalCount - distance) : distance;
+
+    return { opacity: interpolate(dotDistance, [0, 1], [1, 0.4], 'clamp') };
+  });
+
+  return <Animated.View style={[styles.dot, style]} />;
+}
+```
+
+### 매개변수
+
+- `id?: string`
+  - `GestureViewer` 인스턴스의 ID입니다.
+  - 기본값: `"default"`
+
+### `pagePosition`
+
+- `1.5`는 두 번째와 세 번째 아이템의 중간을 뜻합니다. 스와이프, 확대된 아이템의 edge handoff, 손을 뗀 뒤나 controller 호출 뒤의 페이지 애니메이션을 모두 따라갑니다.
+- `enableLoop`를 사용하면 값이 `[0, totalCount)` 범위로 순환합니다. 마지막 아이템과 첫 아이템 사이에서는 `totalCount - 1`에서 `totalCount` 쪽으로 증가한 뒤 `0`부터 다시 시작합니다.
+- `enableLoop`를 사용하지 않으면 값을 제한하지 않습니다. 첫 번째나 마지막 아이템에서 edge resistance가 적용되는 동안 `0`보다 약간 작거나 `totalCount - 1`보다 약간 클 수 있습니다.
+- 이 `id`를 가진 뷰어가 마운트되지 않은 동안에는 `0`입니다. 뷰어와 같은 렌더에서 마운트되는 경우(`renderContainer` 안이나 같은 모달 안의 뷰어 옆)에는 첫 프레임에 `0`을 읽고, 다음 프레임부터 뷰어의 위치를 읽습니다. `initialIndex`가 0이 아니고 이 한 프레임이 중요하다면 `currentIndex`로 초기 표시를 맞추세요.
+- 값은 읽는 쪽에서 계산되므로, 아무도 위치를 읽지 않는 뷰어에는 추가 비용이 없습니다.

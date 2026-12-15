@@ -9,7 +9,9 @@ type UseGestureViewerManagerBridgeOptions = {
   currentIndexRef: RefObject<number>;
   contentHeight: SharedValue<number>;
   contentWidth: SharedValue<number>;
+  dataLength: number;
   dataLengthRef: RefObject<number>;
+  enableLoop: boolean;
   goToIndex: (index: number, options?: GestureViewerNavigationOptions) => void;
   goToNext: () => void;
   goToPrevious: () => void;
@@ -23,6 +25,7 @@ type UseGestureViewerManagerBridgeOptions = {
   scale: SharedValue<number>;
   translateX: SharedValue<number>;
   translateY: SharedValue<number>;
+  visualPage: SharedValue<number>;
   width: number;
 };
 
@@ -33,7 +36,9 @@ export function useGestureViewerManagerBridge({
   currentIndexRef,
   contentHeight,
   contentWidth,
+  dataLength,
   dataLengthRef,
+  enableLoop,
   goToIndex,
   goToNext,
   goToPrevious,
@@ -47,6 +52,7 @@ export function useGestureViewerManagerBridge({
   scale,
   translateX,
   translateY,
+  visualPage,
   width,
 }: UseGestureViewerManagerBridgeOptions) {
   const [manager, setManager] = useState<GestureViewerManager | null>(null);
@@ -121,6 +127,18 @@ export function useGestureViewerManagerBridge({
       manager.setStateReader(null);
     };
   }, [currentIndexRef, dataLengthRef, manager]);
+
+  useEffect(() => {
+    if (!manager) {
+      return;
+    }
+
+    manager.setPagePositionSource({ enableLoop, totalCount: dataLength, visualPage });
+
+    return () => {
+      manager.setPagePositionSource(null);
+    };
+  }, [dataLength, enableLoop, manager, visualPage]);
 
   useEffect(() => {
     if (!manager) {
