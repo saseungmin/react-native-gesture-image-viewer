@@ -5,6 +5,7 @@ import { GestureDetector, GestureHandlerRootView } from 'react-native-gesture-ha
 import { fireGestureHandler } from 'react-native-gesture-handler/jest-utils';
 
 import { PAGE_TRANSITION_CONFIG } from '../gestureViewerAnimation';
+import { createPagingGesture } from '../useGestureViewerGestures';
 import { useGestureViewerPaging } from '../useGestureViewerPaging';
 
 const createPagingOptions = ({
@@ -39,7 +40,6 @@ const createPagingOptions = ({
   isPinching: false,
   isRotated: false,
   isTriggerOpening: false,
-  isZoomed: false,
   pageStride: 320,
   resetTransformImmediately: jest.fn(),
   suppressNativeTap: {
@@ -49,7 +49,9 @@ const createPagingOptions = ({
   width: 320,
 });
 
-type PagingResult = ReturnType<typeof useGestureViewerPaging>;
+type PagingResult = ReturnType<typeof useGestureViewerPaging> & {
+  horizontalPagingGesture: ReturnType<typeof createPagingGesture>;
+};
 type PagingOptions = ReturnType<typeof createPagingOptions>;
 
 function PagingGestureHarness({
@@ -59,7 +61,11 @@ function PagingGestureHarness({
   onResult: (result: PagingResult) => void;
   options: PagingOptions;
 }) {
-  const result = useGestureViewerPaging(options);
+  const paging = useGestureViewerPaging(options);
+  const result = {
+    ...paging,
+    horizontalPagingGesture: createPagingGesture(paging.pagingPan, false),
+  };
 
   onResult(result);
 
@@ -275,7 +281,7 @@ describe('useGestureViewerPaging horizontal gesture thresholds', () => {
 
   it('releases active paging immediately when a pinch adds a second pointer', async () => {
     const { result } = await renderHook(() => useGestureViewerPaging(createPagingOptions()));
-    const gesture = result.current.horizontalPagingGesture;
+    const gesture = createPagingGesture(result.current.pagingPan, false);
 
     await act(async () => {
       gesture.handlers.onStart?.({} as never);
@@ -311,7 +317,7 @@ describe('useGestureViewerPaging horizontal gesture thresholds', () => {
         }),
       ),
     );
-    const gesture = result.current.horizontalPagingGesture;
+    const gesture = createPagingGesture(result.current.pagingPan, false);
 
     await act(async () => {
       gesture.handlers.onStart?.({} as never);
@@ -335,7 +341,7 @@ describe('useGestureViewerPaging horizontal gesture thresholds', () => {
     const { result } = await renderHook(() =>
       useGestureViewerPaging(createPagingOptions({ horizontalSwipeEnabled: false })),
     );
-    const gestureConfig = result.current.horizontalPagingGesture.config;
+    const gestureConfig = createPagingGesture(result.current.pagingPan, false).config;
 
     expect(gestureConfig.enabled).toBe(false);
   });

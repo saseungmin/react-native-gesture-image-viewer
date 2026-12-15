@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Platform, useWindowDimensions } from 'react-native';
-import { Gesture, type GestureType } from 'react-native-gesture-handler';
+import { Gesture } from 'react-native-gesture-handler';
 import {
   Easing,
   cancelAnimation,
@@ -28,6 +28,7 @@ import {
   registerItemDimensions,
   resolveItemDimensions,
 } from './itemDimensions';
+import type { ViewerGestures } from './panActions';
 import { enableNativeTapGestures } from './platformTapGestures';
 import {
   type NavigationOptions,
@@ -40,6 +41,7 @@ import {
   shouldRunNavigationDuringTransition,
 } from './renderWindow';
 import type { GestureViewerItemDimensions, GestureViewerProps, TriggerRect } from './types';
+import { useGestureViewerGestures } from './useGestureViewerGestures';
 import { useGestureViewerManagerBridge } from './useGestureViewerManagerBridge';
 import { useGestureViewerPaging } from './useGestureViewerPaging';
 import { usePanInertia } from './usePanInertia';
@@ -121,8 +123,6 @@ export const useGestureViewer = <ItemT>({
     horizontalSwipe?.velocityThreshold,
     SWIPE_VELOCITY_THRESHOLD,
   );
-
-  const dismissGestureRef = useRef<GestureType>(undefined);
 
   const [isZoomed, setIsZoomed] = useState(false);
   const [isRotated, setIsRotated] = useState(false);
@@ -440,7 +440,7 @@ export const useGestureViewer = <ItemT>({
     animateToVirtualPage,
     cancelEdgeHandoff,
     edgeHandoffActive,
-    horizontalPagingGesture,
+    pagingPan,
     isPageTransitioningRef,
     pageTransitionLocked,
     releaseEdgeHandoff,
@@ -461,7 +461,6 @@ export const useGestureViewer = <ItemT>({
     isPinching,
     isRotated,
     isTriggerOpening,
-    isZoomed,
     pageStride,
     resetTransformImmediately: resetTransformStateImmediately,
     suppressNativeTap,
@@ -957,7 +956,7 @@ export const useGestureViewer = <ItemT>({
 
   // Keep recognizers stable across zoom changes; choose ownership at touch-down
   // on the UI thread instead of toggling enabled mid-touch through React state.
-  const dismissGesture = useMemo(() => {
+  const dismissPan = useMemo<ViewerGestures['dismiss']>(() => {
     const canDismiss = !isTriggerOpening && !isPinching && dismissOptions.enabled;
     const resetDismissTranslation = () => {
       'worklet';
@@ -965,44 +964,40 @@ export const useGestureViewer = <ItemT>({
       translateY.set(0);
     };
 
-    return Gesture.Pan()
-      .minDistance(10)
-      .maxPointers(1)
-      .averageTouches(true)
-      .activeCursor('grabbing')
-      .activeOffsetY([-10, 10])
-      .failOffsetX([-10, 10])
-      .withRef(dismissGestureRef)
-      .enabled(canDismiss)
-      .onTouchesDown((event, stateManager) => {
-        if (event.numberOfTouches > 1) {
+    return {
+      enabled: canDismiss,
+      onTouchDown: (touches) => {
+        'worklet';
+        if (touches > 1) {
           nativeInteractionHadMultipleTouches.set(true);
           suppressNativeTap.set(true);
           resetDismissTranslation();
-          stateManager.fail();
-          return;
+          return false;
         }
-        if (event.numberOfTouches !== 1) {
-          return;
+        if (touches !== 1) {
+          return false;
         }
         if (scale.get() > 1 && tapZoomTarget.get() !== 1) {
-          stateManager.fail();
-          return;
+          return false;
         }
         nativeInteractionHadMultipleTouches.set(false);
-      })
-      .onStart(() => {
+        return true;
+      },
+      onStart: () => {
+        'worklet';
         finishPendingZoomOut();
         suppressNativeTap.set(true);
-      })
-      .onUpdate((event) => {
+      },
+      onUpdate: (event) => {
+        'worklet';
         if (nativeInteractionHadMultipleTouches.get() || pageTransitionLocked.get()) {
           return;
         }
 
         translateY.set(event.translationY / dismissOptions.resistance);
-      })
-      .onEnd((event) => {
+      },
+      onEnd: (event) => {
+        'worklet';
         if (nativeInteractionHadMultipleTouches.get() || pageTransitionLocked.get()) {
           resetDismissTranslation();
           return;
@@ -1021,12 +1016,14 @@ export const useGestureViewer = <ItemT>({
         }
 
         translateY.set(withSpring(0, PAGE_SPRING_CONFIG));
-      })
-      .onFinalize((_event, success) => {
+      },
+      onFinalize: (success) => {
+        'worklet';
         if ((!success || nativeInteractionHadMultipleTouches.get()) && scale.get() <= 1) {
           resetDismissTranslation();
         }
-      });
+      },
+    };
   }, [
     finishPendingZoomOut,
     tapZoomTarget,
@@ -1364,120 +1361,122 @@ export const useGestureViewer = <ItemT>({
     ],
   );
 
-  const zoomPanGesture = useMemo(
-    () =>
-      Gesture.Pan()
-        .enabled(enablePanWhenZoomed && !isPinching)
-        .maxPointers(1)
-        .activeCursor('grabbing')
-        .averageTouches(true)
-        .onTouchesDown((event, stateManager) => {
-          stopPanInertia();
-          if (event.numberOfTouches > 1) {
-            cancelEdgeHandoff();
-            nativeInteractionHadMultipleTouches.set(true);
-            suppressNativeTap.set(true);
-            stateManager.fail();
-            return;
-          }
-          if (event.numberOfTouches !== 1) {
-            return;
-          }
-          if (scale.get() <= 1 || tapZoomTarget.get() === 1) {
-            stateManager.fail();
-            return;
-          }
-          nativeInteractionHadMultipleTouches.set(false);
-        })
-        .onBegin(() => {
-          if (nativeInteractionHadMultipleTouches.get() || pageTransitionLocked.get()) {
-            return;
-          }
-
-          stopPanInertia();
-          initialTranslateX.set(translateX.get());
-          initialTranslateY.set(translateY.get());
-          const bounded = constrainTranslation({
-            scale: scale.get(),
-            translateX: translateX.get(),
-            translateY: translateY.get(),
-          });
-          panOverflowX.set(translateX.get() - bounded.translateX);
-          panOverflowY.set(translateY.get() - bounded.translateY);
-        })
-        .onStart(() => {
-          suppressNativeTap.set(true);
-        })
-        .onUpdate((event) => {
-          if (nativeInteractionHadMultipleTouches.get() || pageTransitionLocked.get()) {
-            return;
-          }
-
-          const currentScale = scale.get();
-
-          if (currentScale > 1) {
-            const newTranslateX = initialTranslateX.get() + event.translationX;
-            const newTranslateY = initialTranslateY.get() + event.translationY;
-
-            const { translateX: constrainedTranslateX, translateY: constrainedTranslateY } =
-              constrainTranslation({
-                scale: currentScale,
-                overflowX: panOverflowX.get(),
-                overflowY: panOverflowY.get(),
-                translateX: newTranslateX,
-                translateY: newTranslateY,
-              });
-
-            translateX.set(constrainedTranslateX);
-
-            if (edgeHandoffEnabled && rotation.get() % 360 === 0) {
-              const wasHandingOff = edgeHandoffActive.get();
-              updateEdgeHandoff(
-                getEdgeHandoffDistance(newTranslateX - constrainedTranslateX, edgeHandoffThreshold),
-                Math.abs(event.translationX) > Math.abs(event.translationY),
-              );
-
-              if (wasHandingOff || edgeHandoffActive.get()) {
-                if (!wasHandingOff) {
-                  cancelAnimation(translateY);
-                }
-                // Ignore Y movement during handoff, including the sample that ends it.
-                initialTranslateY.set(translateY.get() - event.translationY);
-                return;
-              }
-            }
-
-            translateY.set(constrainedTranslateY);
-          }
-        })
-        .onEnd((event, success) => {
-          if (!success || nativeInteractionHadMultipleTouches.get() || pageTransitionLocked.get()) {
-            return;
-          }
-          const itemVelocityX = releaseEdgeHandoff(event.velocityX, event.velocityY);
-          startPanInertia(itemVelocityX ?? event.velocityX, event.velocityY);
-        })
-        .onFinalize((_event, success) => {
+  const zoomPan = useMemo<ViewerGestures['zoom']>(
+    () => ({
+      enabled: enablePanWhenZoomed && !isPinching,
+      onTouchDown: (touches) => {
+        'worklet';
+        stopPanInertia();
+        if (touches > 1) {
           cancelEdgeHandoff();
-          // A tap zoom owns the translations once it starts; a late pan failure
-          // must not replace that animation with an overscroll return.
-          if (
-            success ||
-            tapZoomTarget.get() !== null ||
-            nativeInteractionHadMultipleTouches.get() ||
-            pageTransitionLocked.get()
-          ) {
-            return;
+          nativeInteractionHadMultipleTouches.set(true);
+          suppressNativeTap.set(true);
+          return false;
+        }
+        if (touches !== 1) {
+          return false;
+        }
+        if (scale.get() <= 1 || tapZoomTarget.get() === 1) {
+          return false;
+        }
+        nativeInteractionHadMultipleTouches.set(false);
+        return true;
+      },
+      onBegin: () => {
+        'worklet';
+        if (nativeInteractionHadMultipleTouches.get() || pageTransitionLocked.get()) {
+          return;
+        }
+
+        stopPanInertia();
+        initialTranslateX.set(translateX.get());
+        initialTranslateY.set(translateY.get());
+        const bounded = constrainTranslation({
+          scale: scale.get(),
+          translateX: translateX.get(),
+          translateY: translateY.get(),
+        });
+        panOverflowX.set(translateX.get() - bounded.translateX);
+        panOverflowY.set(translateY.get() - bounded.translateY);
+      },
+      onStart: () => {
+        'worklet';
+        suppressNativeTap.set(true);
+      },
+      onUpdate: (event) => {
+        'worklet';
+        if (nativeInteractionHadMultipleTouches.get() || pageTransitionLocked.get()) {
+          return;
+        }
+
+        const currentScale = scale.get();
+
+        if (currentScale > 1) {
+          const newTranslateX = initialTranslateX.get() + event.translationX;
+          const newTranslateY = initialTranslateY.get() + event.translationY;
+
+          const { translateX: constrainedTranslateX, translateY: constrainedTranslateY } =
+            constrainTranslation({
+              scale: currentScale,
+              overflowX: panOverflowX.get(),
+              overflowY: panOverflowY.get(),
+              translateX: newTranslateX,
+              translateY: newTranslateY,
+            });
+
+          translateX.set(constrainedTranslateX);
+
+          if (edgeHandoffEnabled && rotation.get() % 360 === 0) {
+            const wasHandingOff = edgeHandoffActive.get();
+            updateEdgeHandoff(
+              getEdgeHandoffDistance(newTranslateX - constrainedTranslateX, edgeHandoffThreshold),
+              Math.abs(event.translationX) > Math.abs(event.translationY),
+            );
+
+            if (wasHandingOff || edgeHandoffActive.get()) {
+              if (!wasHandingOff) {
+                cancelAnimation(translateY);
+              }
+              // Ignore Y movement during handoff, including the sample that ends it.
+              initialTranslateY.set(translateY.get() - event.translationY);
+              return;
+            }
           }
-          const bounded = constrainTranslation({
-            scale: scale.get(),
-            translateX: translateX.get(),
-            translateY: translateY.get(),
-          });
-          if (bounded.translateX !== translateX.get() || bounded.translateY !== translateY.get()) {
-            startPanInertia(0, 0);
-          }
-        }),
+
+          translateY.set(constrainedTranslateY);
+        }
+      },
+      onEnd: (event, success) => {
+        'worklet';
+        if (!success || nativeInteractionHadMultipleTouches.get() || pageTransitionLocked.get()) {
+          return;
+        }
+        const itemVelocityX = releaseEdgeHandoff(event.velocityX, event.velocityY);
+        startPanInertia(itemVelocityX ?? event.velocityX, event.velocityY);
+      },
+      onFinalize: (success) => {
+        'worklet';
+        cancelEdgeHandoff();
+        // A tap zoom owns the translations once it starts; a late pan failure
+        // must not replace that animation with an overscroll return.
+        if (
+          success ||
+          tapZoomTarget.get() !== null ||
+          nativeInteractionHadMultipleTouches.get() ||
+          pageTransitionLocked.get()
+        ) {
+          return;
+        }
+        const bounded = constrainTranslation({
+          scale: scale.get(),
+          translateX: translateX.get(),
+          translateY: translateY.get(),
+        });
+        if (bounded.translateX !== translateX.get() || bounded.translateY !== translateY.get()) {
+          startPanInertia(0, 0);
+        }
+      },
+    }),
     [
       tapZoomTarget,
       cancelEdgeHandoff,
@@ -1505,10 +1504,15 @@ export const useGestureViewer = <ItemT>({
     ],
   );
 
-  const zoomGesture = useMemo(
-    () => Gesture.Exclusive(zoomPanGesture, tapGesture),
-    [zoomPanGesture, tapGesture],
-  );
+  const gestures = useGestureViewerGestures({
+    isZoomed,
+    finishPendingZoomOut,
+    paging: pagingPan,
+    dismiss: dismissPan,
+    zoom: zoomPan,
+    tapGesture,
+    zoomPinchGesture,
+  });
 
   const onWebClick = useWebClickHandler({
     tapZoomTarget,
@@ -1564,9 +1568,8 @@ export const useGestureViewer = <ItemT>({
     centerVirtualIndex: renderCenterVirtualIndex,
     currentIndex: renderCurrentIndex,
     dataLength,
-    dismissGesture,
+    ...gestures,
     handleDismiss,
-    horizontalPagingGesture,
     isPinching,
     isRotated,
     isZoomed,
@@ -1575,7 +1578,6 @@ export const useGestureViewer = <ItemT>({
     renderWindowSlots,
     visualPage,
     setItemDimensions,
-    zoomGesture,
     zoomPinchGesture,
   };
 };

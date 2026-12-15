@@ -1,5 +1,4 @@
 import { useCallback, useMemo, useRef } from 'react';
-import { Gesture } from 'react-native-gesture-handler';
 import {
   cancelAnimation,
   type SharedValue,
@@ -20,6 +19,7 @@ import {
   resolveHorizontalPagingTarget,
   resolveHorizontalSwipeDirection,
 } from './gestureViewerPaging';
+import type { PanActions } from './panActions';
 
 type UseGestureViewerPagingOptions = {
   centerVirtualIndex: number;
@@ -35,7 +35,6 @@ type UseGestureViewerPagingOptions = {
   isPinching: boolean;
   isRotated: boolean;
   isTriggerOpening: boolean;
-  isZoomed: boolean;
   pageStride: number;
   resetTransformImmediately: () => void;
   suppressNativeTap: SharedValue<boolean>;
@@ -59,7 +58,6 @@ export function useGestureViewerPaging({
   isPinching,
   isRotated,
   isTriggerOpening,
-  isZoomed,
   pageStride,
   resetTransformImmediately,
   suppressNativeTap,
@@ -361,12 +359,11 @@ export function useGestureViewerPaging({
     settleToCenter();
   }, [edgeHandoffActive, edgeHandoffDistancePoints, settleToCenter]);
 
-  const horizontalPagingGesture = useMemo(() => {
+  const pagingPan = useMemo<PanActions>(() => {
     const canSwipe =
       horizontalSwipeEnabled &&
       dataLength > 1 &&
       !isTriggerOpening &&
-      !isZoomed &&
       !isRotated &&
       !isPinching &&
       pageStride > 0;
@@ -384,22 +381,19 @@ export function useGestureViewerPaging({
       scheduleOnRN(setPageTransitioning, false);
     };
 
-    return Gesture.Pan()
-      .minDistance(10)
-      .maxPointers(1)
-      .averageTouches(true)
-      .activeCursor('grabbing')
-      .activeOffsetX([-10, 10])
-      .failOffsetY([-10, 10])
-      .enabled(canSwipe)
-      .onTouchesDown((event, stateManager) => {
-        if (event.numberOfTouches > 1) {
+    return {
+      enabled: canSwipe,
+      onTouchDown: (touches) => {
+        'worklet';
+        if (touches > 1) {
           suppressNativeTap.set(true);
           releasePagingForPinch();
-          stateManager.fail();
+          return false;
         }
-      })
-      .onStart(() => {
+        return true;
+      },
+      onStart: () => {
+        'worklet';
         if (pageTransitionLocked.get()) {
           return;
         }
@@ -411,8 +405,9 @@ export function useGestureViewerPaging({
         pagingStartPage.set(visualPage.get());
         suppressNativeTap.set(true);
         scheduleOnRN(setPageTransitioning, true);
-      })
-      .onUpdate((event) => {
+      },
+      onUpdate: (event) => {
+        'worklet';
         if (!pagingGestureActive.get()) {
           return;
         }
@@ -429,8 +424,9 @@ export function useGestureViewerPaging({
         );
 
         visualPage.set(nextPage);
-      })
-      .onEnd((event) => {
+      },
+      onEnd: (event) => {
+        'worklet';
         if (!pagingGestureActive.get()) {
           return;
         }
@@ -467,8 +463,9 @@ export function useGestureViewerPaging({
 
         pagingAnimationActive.set(true);
         runPageTransition(targetVirtualIndex, completeAnimatedVirtualPage);
-      })
-      .onFinalize(() => {
+      },
+      onFinalize: () => {
+        'worklet';
         if (pagingAnimationActive.get()) {
           return;
         }
@@ -485,7 +482,8 @@ export function useGestureViewerPaging({
         }
 
         scheduleOnRN(setPageTransitioning, false);
-      });
+      },
+    };
   }, [
     centerVirtualIndex,
     completeAnimatedVirtualPage,
@@ -498,7 +496,6 @@ export function useGestureViewerPaging({
     isTriggerOpening,
     isPinching,
     isRotated,
-    isZoomed,
     pageTransitionLocked,
     pageStride,
     pagingAnimationActive,
@@ -517,7 +514,7 @@ export function useGestureViewerPaging({
     cancelEdgeHandoff,
     cancelPagingInteraction,
     edgeHandoffActive,
-    horizontalPagingGesture,
+    pagingPan,
     isPageTransitioningRef,
     pageTransitionLocked,
     releaseEdgeHandoff,

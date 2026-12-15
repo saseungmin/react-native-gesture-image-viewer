@@ -7,7 +7,6 @@ import Animated, {
   useAnimatedStyle,
 } from 'react-native-reanimated';
 
-import { composeGestureViewerGestures } from './gestureViewerGestures';
 import { registry } from './GestureViewerRegistry';
 import { getWebContentProps } from './getWebContentProps';
 import type {
@@ -105,16 +104,13 @@ export function GestureViewer<ItemT>({
     animatedStyle,
     backdropStyle,
     centerVirtualIndex,
-    dismissGesture,
+    gesture,
     handleDismiss,
-    horizontalPagingGesture,
     onWebClick,
     pageStride,
     renderWindowSlots,
     visualPage,
     setItemDimensions,
-    zoomGesture,
-    zoomPinchGesture,
   } = useGestureViewer({
     id,
     data,
@@ -126,15 +122,6 @@ export function GestureViewer<ItemT>({
     enableLoop,
     ...props,
   });
-
-  const gesture = useMemo(() => {
-    return composeGestureViewerGestures({
-      dismissGesture,
-      horizontalPagingGesture,
-      zoomGesture,
-      zoomPinchGesture,
-    });
-  }, [dismissGesture, horizontalPagingGesture, zoomGesture, zoomPinchGesture]);
 
   useEffect(() => {
     registry.createManager(id);
