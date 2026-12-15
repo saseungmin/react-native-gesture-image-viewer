@@ -1,4 +1,5 @@
 import { useCallback, useMemo, useSyncExternalStore } from 'react';
+import { Platform } from 'react-native';
 import { useDerivedValue } from 'react-native-reanimated';
 
 import { registry } from './GestureViewerRegistry';
@@ -62,13 +63,16 @@ export const useGestureViewerAnimatedState = (id = 'default'): GestureViewerAnim
 
   const source = useSyncExternalStore(subscribe, getSnapshot);
 
-  const pagePosition = useDerivedValue(() => {
-    if (!source) {
-      return 0;
-    }
+  const pagePosition = useDerivedValue(
+    () => {
+      if (!source) {
+        return 0;
+      }
 
-    return getLogicalPagePosition(source.visualPage.get(), source.totalCount, source.enableLoop);
-  }, [source]);
+      return getLogicalPagePosition(source.visualPage.get(), source.totalCount, source.enableLoop);
+    },
+    Platform.OS === 'web' ? [source] : undefined,
+  );
 
   return useMemo(() => ({ pagePosition }), [pagePosition]);
 };
