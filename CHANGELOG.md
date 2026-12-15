@@ -1,5 +1,28 @@
 # react-native-gesture-image-viewer
 
+## 3.3.0
+
+### Minor Changes
+
+- [#228](https://github.com/saseungmin/react-native-gesture-image-viewer/pull/228) [`7edfe59`](https://github.com/saseungmin/react-native-gesture-image-viewer/commit/7edfe59ddf181d3fc2e8f9dc268ecea237d1a944) Thanks [@ItsMeJules](https://github.com/ItsMeJules)! - Add `useGestureViewerAnimatedState`, which returns viewer values for Reanimated worklets. Its first value, `pagePosition`, follows the viewer's page position continuously on the UI thread, for page indicators that move with the finger during a swipe.
+  
+  ```tsx
+  const { pagePosition } = useGestureViewerAnimatedState();
+  
+  const style = useAnimatedStyle(() => ({
+    // Without enableLoop; with it, measure the distance around the loop.
+    opacity: interpolate(Math.abs(pagePosition.value - index), [0, 1], [1, 0.4], 'clamp'),
+  }));
+  ```
+  
+  `pagePosition` is the fractional index of the item in view. With `enableLoop` it wraps into `[0, totalCount)`. Nothing is computed unless the hook is used.
+
+### Patch Changes
+
+- [#233](https://github.com/saseungmin/react-native-gesture-image-viewer/pull/233) [`ef18a2f`](https://github.com/saseungmin/react-native-gesture-image-viewer/commit/ef18a2f8a0eddf88a126c7c21e4dec5cb58412b0) Thanks [@ItsMeJules](https://github.com/ItsMeJules)! - Skip `renderItem` for slots whose props did not change. Pinching or double-tap zooming no longer reruns `renderItem` for every slot in the render window, and a page turn only reruns the slots whose item or `isActive` changed. `renderItem` still reruns for every slot when its identity changes.
+
+- [#235](https://github.com/saseungmin/react-native-gesture-image-viewer/pull/235) [`658ad20`](https://github.com/saseungmin/react-native-gesture-image-viewer/commit/658ad20e0d5e7bd54ccb956b148cc2b410d6b330) Thanks [@saseungmin](https://github.com/saseungmin)! - Fix a Reanimated development warning on iOS and Android by passing the `useDerivedValue` dependency array only on web in `useGestureViewerAnimatedState`.
+
 ## 3.2.0
 
 ### Minor Changes
