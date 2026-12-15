@@ -13,6 +13,7 @@ import {
 } from 'react-native-reanimated';
 import { scheduleOnRN, scheduleOnUI } from 'react-native-worklets';
 
+import { configurePanDirection, type WebPanSession } from './configurePanDirection';
 import {
   PAGE_SPRING_CONFIG,
   SWIPE_THRESHOLD_RATIO,
@@ -122,6 +123,7 @@ export const useGestureViewer = <ItemT>({
     SWIPE_VELOCITY_THRESHOLD,
   );
 
+  const webDismissSession = useRef<WebPanSession | null>(null);
   const dismissGestureRef = useRef<GestureType>(undefined);
 
   const [isZoomed, setIsZoomed] = useState(false);
@@ -955,6 +957,10 @@ export const useGestureViewer = <ItemT>({
     onDismissStart,
   ]);
 
+  // RNGH web sends onTouchesDown before BEGAN and ignores fail() in that state.
+  // Begin the rejected pan first so it cannot win the race on a fast drag.
+  const isWeb = Platform.OS === 'web';
+
   // Keep recognizers stable across zoom changes; choose ownership at touch-down
   // on the UI thread instead of toggling enabled mid-touch through React state.
   const dismissGesture = useMemo(() => {
@@ -965,13 +971,10 @@ export const useGestureViewer = <ItemT>({
       translateY.set(0);
     };
 
-    return Gesture.Pan()
-      .minDistance(10)
+    const pan = Gesture.Pan()
       .maxPointers(1)
       .averageTouches(true)
       .activeCursor('grabbing')
-      .activeOffsetY([-10, 10])
-      .failOffsetX([-10, 10])
       .withRef(dismissGestureRef)
       .enabled(canDismiss)
       .onTouchesDown((event, stateManager) => {
@@ -986,6 +989,9 @@ export const useGestureViewer = <ItemT>({
           return;
         }
         if (scale.get() > 1 && tapZoomTarget.get() !== 1) {
+          if (isWeb) {
+            stateManager.begin();
+          }
           stateManager.fail();
           return;
         }
@@ -1027,7 +1033,10 @@ export const useGestureViewer = <ItemT>({
           resetDismissTranslation();
         }
       });
+
+    return configurePanDirection(pan, 'vertical', webDismissSession);
   }, [
+    isWeb,
     finishPendingZoomOut,
     tapZoomTarget,
     dismissOptions,
@@ -1384,6 +1393,9 @@ export const useGestureViewer = <ItemT>({
             return;
           }
           if (scale.get() <= 1 || tapZoomTarget.get() === 1) {
+            if (isWeb) {
+              stateManager.begin();
+            }
             stateManager.fail();
             return;
           }
@@ -1492,6 +1504,7 @@ export const useGestureViewer = <ItemT>({
       translateX,
       translateY,
       enablePanWhenZoomed,
+      isWeb,
       isPinching,
       scale,
       panOverflowX,

@@ -9,6 +9,7 @@ import {
 } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 
+import { configurePanDirection, type WebPanSession } from './configurePanDirection';
 import {
   EDGE_RESISTANCE,
   PAGE_SPRING_CONFIG,
@@ -73,6 +74,7 @@ export function useGestureViewerPaging({
   const edgeHandoffActive = useSharedValue(false);
   const edgeHandoffDistancePoints = useSharedValue(0);
   const edgeHandoffRawOffsetPages = useSharedValue(0);
+  const webPagingSession = useRef<WebPanSession | null>(null);
   const isPageTransitioningRef = useRef(false);
 
   const setPageTransitioning = useCallback(
@@ -384,13 +386,10 @@ export function useGestureViewerPaging({
       scheduleOnRN(setPageTransitioning, false);
     };
 
-    return Gesture.Pan()
-      .minDistance(10)
+    const pan = Gesture.Pan()
       .maxPointers(1)
       .averageTouches(true)
       .activeCursor('grabbing')
-      .activeOffsetX([-10, 10])
-      .failOffsetY([-10, 10])
       .enabled(canSwipe)
       .onTouchesDown((event, stateManager) => {
         if (event.numberOfTouches > 1) {
@@ -486,6 +485,8 @@ export function useGestureViewerPaging({
 
         scheduleOnRN(setPageTransitioning, false);
       });
+
+    return configurePanDirection(pan, 'horizontal', webPagingSession);
   }, [
     centerVirtualIndex,
     completeAnimatedVirtualPage,

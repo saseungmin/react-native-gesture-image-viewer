@@ -1,3 +1,4 @@
+import { Platform } from 'react-native';
 import { Gesture, type GestureType } from 'react-native-gesture-handler';
 
 type ComposedGesture = ReturnType<typeof Gesture.Race>;
@@ -15,6 +16,13 @@ export function composeGestureViewerGestures({
   zoomGesture,
   zoomPinchGesture,
 }: GestureViewerGestures): ComposedGesture {
+  if (Platform.OS === 'web') {
+    return Gesture.Simultaneous(
+      zoomPinchGesture,
+      Gesture.Race(Gesture.Simultaneous(dismissGesture, horizontalPagingGesture), zoomGesture),
+    );
+  }
+
   return Gesture.Simultaneous(
     zoomPinchGesture,
     Gesture.Race(dismissGesture, horizontalPagingGesture, zoomGesture),
