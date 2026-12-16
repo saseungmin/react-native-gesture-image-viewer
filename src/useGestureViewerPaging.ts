@@ -37,6 +37,13 @@ type UseGestureViewerPagingOptions = {
   isTriggerOpening: boolean;
   isZoomed: boolean;
   pageStride: number;
+  pinchReset?: {
+    activePinch: SharedValue<boolean>;
+    multipleTouches: SharedValue<boolean>;
+    pending: SharedValue<boolean>;
+    scale: SharedValue<number>;
+    finish: () => void;
+  };
   resetTransformImmediately: () => void;
   suppressNativeTap: SharedValue<boolean>;
   width: number;
@@ -61,6 +68,7 @@ export function useGestureViewerPaging({
   isTriggerOpening,
   isZoomed,
   pageStride,
+  pinchReset,
   resetTransformImmediately,
   suppressNativeTap,
   width,
@@ -361,15 +369,16 @@ export function useGestureViewerPaging({
     settleToCenter();
   }, [edgeHandoffActive, edgeHandoffDistancePoints, settleToCenter]);
 
+  const canSwipe =
+    horizontalSwipeEnabled &&
+    dataLength > 1 &&
+    !isTriggerOpening &&
+    (!isZoomed || pinchReset !== undefined) &&
+    !isRotated &&
+    !isPinching &&
+    pageStride > 0;
+
   const horizontalPagingGesture = useMemo(() => {
-    const canSwipe =
-      horizontalSwipeEnabled &&
-      dataLength > 1 &&
-      !isTriggerOpening &&
-      !isZoomed &&
-      !isRotated &&
-      !isPinching &&
-      pageStride > 0;
     const releasePagingForPinch = () => {
       'worklet';
       if (!pagingGestureActive.get()) {
@@ -394,16 +403,33 @@ export function useGestureViewerPaging({
       .enabled(canSwipe)
       .onTouchesDown((event, stateManager) => {
         if (event.numberOfTouches > 1) {
+          pinchReset?.multipleTouches.set(true);
           suppressNativeTap.set(true);
           releasePagingForPinch();
+          stateManager.fail();
+          return;
+        }
+        // In reset mode this recognizer stays enabled across scale changes.
+        // Admit a fresh touch on the UI thread so it can take over a return.
+        if (!pinchReset || event.numberOfTouches !== 1) {
+          return;
+        }
+        pinchReset.multipleTouches.set(false);
+        if (pinchReset.scale.get() > 1 && !pinchReset.pending.get()) {
           stateManager.fail();
         }
       })
       .onStart(() => {
-        if (pageTransitionLocked.get()) {
+        if (
+          pageTransitionLocked.get() ||
+          pinchReset?.activePinch.get() ||
+          pinchReset?.multipleTouches.get() ||
+          (pinchReset && pinchReset.scale.get() > 1 && !pinchReset.pending.get())
+        ) {
           return;
         }
 
+        pinchReset?.finish();
         // Pan enters BEGAN for ordinary taps, so lock paging only after swipe activation.
         cancelAnimation(visualPage);
         pagingAnimationActive.set(false);
@@ -493,17 +519,14 @@ export function useGestureViewerPaging({
     dataLength,
     enableLoop,
     horizontalSwipeDistanceThresholdRatio,
-    horizontalSwipeEnabled,
     horizontalSwipeVelocityThreshold,
-    isTriggerOpening,
-    isPinching,
-    isRotated,
-    isZoomed,
+    canSwipe,
     pageTransitionLocked,
     pageStride,
     pagingAnimationActive,
     pagingGestureActive,
     pagingStartPage,
+    pinchReset,
     runPageTransition,
     setPageTransitioning,
     settleToCenter,

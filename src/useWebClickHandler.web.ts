@@ -37,6 +37,7 @@ export type WebClickHandlerConfig<ItemT> = {
   maxZoomScale: number;
   scale: SharedValue<number>;
   tapZoomTarget?: SharedValue<number | null>;
+  pinchResetPending?: SharedValue<boolean>;
   scheduleWebSingleTap: ScheduleWebSingleTap;
   translateX: SharedValue<number>;
   translateY: SharedValue<number>;
@@ -55,6 +56,7 @@ export function createWebClickHandler<ItemT>({
   maxZoomScale,
   scale,
   tapZoomTarget,
+  pinchResetPending,
   scheduleWebSingleTap,
   translateX,
   translateY,
@@ -93,6 +95,7 @@ export function createWebClickHandler<ItemT>({
         maxZoomScale,
         scale,
         tapZoomTarget,
+        pinchResetPending,
         translateX,
         translateY,
       });
@@ -119,6 +122,7 @@ export function useWebClickHandler<ItemT>({
   maxZoomScale,
   scale,
   tapZoomTarget,
+  pinchResetPending,
   scheduleWebSingleTap,
   translateX,
   translateY,
@@ -138,6 +142,7 @@ export function useWebClickHandler<ItemT>({
         maxZoomScale,
         scale,
         tapZoomTarget,
+        pinchResetPending,
         scheduleWebSingleTap,
         translateX,
         translateY,
@@ -155,6 +160,7 @@ export function useWebClickHandler<ItemT>({
       maxZoomScale,
       scale,
       tapZoomTarget,
+      pinchResetPending,
       scheduleWebSingleTap,
       translateX,
       translateY,

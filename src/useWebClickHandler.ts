@@ -36,6 +36,7 @@ export type WebClickHandlerConfig<ItemT> = {
   maxZoomScale: number;
   scale: SharedValue<number>;
   tapZoomTarget?: SharedValue<number | null>;
+  pinchResetPending?: SharedValue<boolean>;
   scheduleWebSingleTap: ScheduleWebSingleTap;
   translateX: SharedValue<number>;
   translateY: SharedValue<number>;

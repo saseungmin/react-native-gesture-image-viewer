@@ -306,6 +306,12 @@ export interface GestureViewerProps<ItemT> {
    */
   enablePinchZoom?: boolean;
   /**
+   * Returns the image to fitted scale and centers it when a pinch ends.
+   * @remarks Requires pinch zoom to be enabled and preserves rotation.
+   * @defaultValue false
+   */
+  resetOnPinchEnd?: boolean;
+  /**
    * Controls double-tap zoom gestures.
    * @remarks When `false`, double-tap zoom gestures are disabled.
    * @defaultValue true
