@@ -53,6 +53,27 @@ describe('pan inertia animation ownership', () => {
     jest.useRealTimers();
   });
 
+  it('uses rotated extents when starting inertia and cancelling an old release', async () => {
+    const { result } = await setup();
+    await act(() => {
+      result.current.rotation.set(90);
+      result.current.startPanInertia(800, 800);
+    });
+    expect(Reanimated.withDecay).toHaveBeenCalledWith(
+      expect.objectContaining({ clamp: [-600, 600], velocity: 800 }),
+      expect.any(Function),
+    );
+    expect(Reanimated.withDecay).not.toHaveBeenCalledWith(
+      expect.objectContaining({ clamp: [-400, 400] }),
+      expect.any(Function),
+    );
+    await act(() => {
+      result.current.translateX.set(500);
+      result.current.rotation.set(180);
+    });
+    expect(result.current.translateX.get()).toBe(200);
+  });
+
   it('forwards custom motion settings while retaining release velocity, bounds and system accessibility', async () => {
     const { result } = await setup({
       enabled: true,

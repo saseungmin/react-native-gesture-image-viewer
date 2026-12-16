@@ -130,11 +130,23 @@ export function usePanInertia({
       height,
       contentWidth: contentWidth.get(),
       contentHeight: contentHeight.get(),
+      rotation: rotation.get(),
       scale: scale.get(),
     });
     stopAxis(translateX, ownerX, maxTranslateX);
     stopAxis(translateY, ownerY, maxTranslateY);
-  }, [ownerX, ownerY, translateX, translateY, width, height, contentWidth, contentHeight, scale]);
+  }, [
+    ownerX,
+    ownerY,
+    translateX,
+    translateY,
+    width,
+    height,
+    contentWidth,
+    contentHeight,
+    rotation,
+    scale,
+  ]);
 
   const start = useCallback(
     (velocityX: number, velocityY: number) => {
@@ -148,6 +160,7 @@ export function usePanInertia({
         height,
         contentWidth: contentWidth.get(),
         contentHeight: contentHeight.get(),
+        rotation: rotation.get(),
         scale: scale.get(),
       });
       const token = sequence.get() + 1;
@@ -169,6 +182,7 @@ export function usePanInertia({
       height,
       contentWidth,
       contentHeight,
+      rotation,
       sequence,
       translateX,
       translateY,
